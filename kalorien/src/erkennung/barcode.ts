@@ -50,3 +50,30 @@ export async function produktLaden(code: string): Promise<Lebensmittel> {
     portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
   }
 }
+
+/** Textsuche in Open Food Facts (für Markenprodukte, die nicht in der App-Datenbank sind).
+ *  Kostenlos; OFF bittet um sparsame Nutzung, deshalb nur auf Knopfdruck. */
+export async function produkteSuchen(text: string): Promise<Lebensmittel[]> {
+  const felder = 'code,product_name,product_name_de,brands,serving_quantity,product_quantity,categories_tags,nutriments'
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(text)}&search_simple=1&action=process&json=1&page_size=20&lc=de&cc=de&fields=${felder}`
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`Open Food Facts nicht erreichbar (${r.status})`)
+  const j = (await r.json()) as { products?: (OffProdukt & { code?: string })[] }
+  const liste: Lebensmittel[] = []
+  for (const p of j.products ?? []) {
+    const n = p.nutriments ?? {}
+    let kcal = zahl(n['energy-kcal_100g'])
+    if (!kcal && n['energy_100g']) kcal = zahl(n['energy_100g']) / 4.184
+    const name = [p.brands?.split(',')[0]?.trim(), p.product_name_de || p.product_name].filter(Boolean).join(' – ')
+    if (!kcal || !name || !p.code) continue
+    const getraenk = (p.categories_tags ?? []).some((c) => c === 'en:beverages' || c.startsWith('en:drinks'))
+    const portion = zahl(p.serving_quantity) || zahl(p.product_quantity) || 100
+    liste.push({
+      id: `off:${p.code}`, name, syn: [], clip: '', getraenk, kategorie: 'Open Food Facts',
+      kcal: Math.round(kcal), eiweiss: zahl(n.proteins_100g), kh: zahl(n.carbohydrates_100g), fett: zahl(n.fat_100g),
+      portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
+      portionen: zahl(p.product_quantity) && zahl(p.product_quantity) !== portion ? [{ name: 'Packung', g: zahl(p.product_quantity) }] : undefined,
+    })
+  }
+  return liste
+}

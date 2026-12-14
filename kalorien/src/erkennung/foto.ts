@@ -15,9 +15,11 @@ import { LEBENSMITTEL, type Lebensmittel } from './lebensmittel'
 
 const MODELL = 'Xenova/clip-vit-base-patch16'
 const VORLAGEN = ['a photo of {}, a type of food.', 'a close-up photo of {} on a plate.']
-const EMB_KEY = `snapkcal-clip-emb-v1-${MODELL}`
+const EMB_KEY = `snapkcal-clip-emb-v2-${MODELL}`
 
 export interface FotoTreffer {
+  /** nur in einem Bildausschnitt gefunden (z. B. Beilage am Rand) */
+  beilage?: boolean
   lm: Lebensmittel
   p: number // Wahrscheinlichkeit 0..1
 }
@@ -49,12 +51,18 @@ function fortschritt(status: LadeStatus | undefined, phase: string) {
 }
 
 async function textVektoren(t: Transformers, labels: Lebensmittel[], status?: LadeStatus): Promise<Float32Array[]> {
+  localStorage.removeItem('snapkcal-clip-emb-v1-' + MODELL) // altes, großes Format
   const gespeichert = localStorage.getItem(EMB_KEY)
-  const schluessel = labels.map((l) => l.id + ':' + l.clip).join('|')
+  const schluessel = hash(labels.map((l) => l.id + ':' + l.clip).join('|'))
   if (gespeichert) {
     try {
-      const o = JSON.parse(gespeichert) as { schluessel: string; emb: number[][] }
-      if (o.schluessel === schluessel) return o.emb.map((e) => Float32Array.from(e))
+      const o = JSON.parse(gespeichert) as { schluessel: string; dim: number; daten: string }
+      if (o.schluessel === schluessel) {
+        // Int8 (Base64) → Float32, danach wieder normieren
+        const roh = Uint8Array.from(atob(o.daten), (c) => c.charCodeAt(0))
+        const i8 = new Int8Array(roh.buffer)
+        return labels.map((_, i) => normiere(Float32Array.from(i8.subarray(i * o.dim, (i + 1) * o.dim), (x) => x / 127)))
+      }
     } catch {
       /* neu berechnen */
     }
@@ -87,7 +95,18 @@ async function textVektoren(t: Transformers, labels: Lebensmittel[], status?: La
   }
   await textModel.dispose()
   try {
-    localStorage.setItem(EMB_KEY, JSON.stringify({ schluessel, emb: emb.map((e) => Array.from(e, (x) => Math.round(x * 1e4) / 1e4)) }))
+    // kompakt speichern: 8 Bit pro Wert (≈ 0,4 MB statt mehrerer MB)
+    const dim = emb[0]?.length ?? 512
+    const i8 = new Int8Array(emb.length * dim)
+    emb.forEach((e, i) => {
+      let m = 0
+      for (const x of e) m = Math.max(m, Math.abs(x))
+      e.forEach((x, k) => (i8[i * dim + k] = Math.round((x / (m || 1)) * 127)))
+    })
+    let bin = ''
+    const u8 = new Uint8Array(i8.buffer)
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000))
+    localStorage.setItem(EMB_KEY, JSON.stringify({ schluessel, dim, daten: btoa(bin) }))
   } catch {
     /* Speicher voll – dann beim nächsten Mal neu */
   }
@@ -124,8 +143,14 @@ export function modellLaden(status?: LadeStatus): Promise<Modell> {
 
 export const modellWarSchonGeladen = () => localStorage.getItem('snapkcal-clip-bereit') === '1'
 
-export async function fotoErkennen(foto: Blob, status?: LadeStatus, anzahl = 5): Promise<FotoTreffer[]> {
-  const m = await modellLaden(status)
+function hash(s: string): string {
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
+  return (h >>> 0).toString(36) + ':' + s.length
+}
+
+/** Wahrscheinlichkeiten aller Lebensmittel für ein Bild (CLIP, Softmax) */
+async function bildWahrscheinlichkeiten(m: Modell, foto: Blob): Promise<number[]> {
   const bild = await m.t.RawImage.fromBlob(foto)
   const eingabe = await m.processor(bild)
   const { image_embeds } = await m.vision(eingabe)
@@ -139,8 +164,50 @@ export async function fotoErkennen(foto: Blob, status?: LadeStatus, anzahl = 5):
   const max = Math.max(...logits)
   const ex = logits.map((l) => Math.exp(l - max))
   const sum = ex.reduce((a, b) => a + b, 0)
-  return ex
-    .map((e, i) => ({ lm: m.labels[i], p: e / sum }))
+  return ex.map((e) => e / sum)
+}
+
+/** Bildausschnitt als JPEG (für Teller mit mehreren Sachen) */
+async function ausschnitt(foto: Blob, x: number, y: number, b: number, h: number): Promise<Blob> {
+  const bmp = await createImageBitmap(foto)
+  const c = document.createElement('canvas')
+  const sx = Math.round(bmp.width * x), sy = Math.round(bmp.height * y)
+  const sw = Math.round(bmp.width * b), sh = Math.round(bmp.height * h)
+  c.width = Math.min(512, sw)
+  c.height = Math.round((c.width / sw) * sh)
+  c.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height)
+  bmp.close()
+  return new Promise((ok, fehler) => c.toBlob((b) => (b ? ok(b) : fehler(new Error('Ausschnitt fehlgeschlagen'))), 'image/jpeg', 0.85))
+}
+
+/**
+ * Foto erkennen. Ganzes Bild + 4 überlappende Viertel: so tauchen auch Beilagen auf
+ * (Pommes neben dem Schnitzel), die im Gesamtbild untergehen.
+ * Ergebnis: Hauptgericht zuerst, danach Beilagen mit eigener Wahrscheinlichkeit.
+ */
+export async function fotoErkennen(foto: Blob, status?: LadeStatus, anzahl = 6, mehrteilig = true): Promise<FotoTreffer[]> {
+  const m = await modellLaden(status)
+  status?.({ phase: 'Erkenne Foto' })
+  const ganz = await bildWahrscheinlichkeiten(m, foto)
+  const punkte = ganz.slice()
+  const beilage = new Set<number>()
+  if (mehrteilig) {
+    const teile: [number, number][] = [[0, 0], [0.4, 0], [0, 0.4], [0.4, 0.4]]
+    for (const [i, [x, y]] of teile.entries()) {
+      status?.({ phase: 'Suche Beilagen', prozent: Math.round(((i + 1) / teile.length) * 100) })
+      const p = await bildWahrscheinlichkeiten(m, await ausschnitt(foto, x, y, 0.6, 0.6))
+      // Top-Treffer eines Ausschnitts zählt (abgeschwächt) mit
+      let top = 0
+      for (let k = 1; k < p.length; k++) if (p[k] > p[top]) top = k
+      const wert = p[top] * 0.6
+      if (wert > punkte[top]) {
+        punkte[top] = wert
+        if (ganz[top] < 0.1) beilage.add(top)
+      }
+    }
+  }
+  return punkte
+    .map((p, i) => ({ lm: m.labels[i], p, beilage: beilage.has(i) }))
     .sort((a, b) => b.p - a.p)
     .slice(0, anzahl)
 }

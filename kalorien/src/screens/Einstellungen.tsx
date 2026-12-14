@@ -54,6 +54,7 @@ async function sicherungErstellen(mitFotos: boolean) {
     einstellungen: await db.einstellungen.toArray(),
     favoriten: await db.favoriten.toArray(),
     gewicht: await db.gewicht.toArray(),
+    eigene: await db.eigene.toArray(),
     fotos,
   }
   herunterladen(JSON.stringify(daten), 'application/json', `snapkcal-sicherung-${heuteStr()}.json`)
@@ -66,14 +67,15 @@ async function sicherungEinlesen(datei: File) {
     (d.fotos ?? []).map(async (f: { id: number; data: string }) => ({ id: f.id, blob: await (await fetch(f.data)).blob() })),
   )
   const fotoIds = new Set(fotos.map((f) => f.id))
-  await db.transaction('rw', [db.eintraege, db.fotos, db.wasser, db.einstellungen, db.favoriten, db.gewicht], async () => {
-    await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear()])
+  await db.transaction('rw', [db.eintraege, db.fotos, db.wasser, db.einstellungen, db.favoriten, db.gewicht, db.eigene], async () => {
+    await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear(), db.eigene.clear()])
     await db.fotos.bulkPut(fotos)
     // Einträge ohne mitgesichertes Foto behalten, aber ohne Foto-Verweis
     await db.eintraege.bulkPut(d.eintraege.map((e: { fotoId?: number }) => (e.fotoId && !fotoIds.has(e.fotoId) ? { ...e, fotoId: undefined } : e)))
     await db.wasser.bulkPut(d.wasser ?? [])
     await db.favoriten.bulkPut(d.favoriten ?? [])
     await db.gewicht.bulkPut(d.gewicht ?? [])
+    await db.eigene.bulkPut(d.eigene ?? [])
     if (d.einstellungen?.[0]) await db.einstellungen.put(d.einstellungen[0])
   })
   return d.eintraege.length as number
@@ -94,6 +96,7 @@ export default function EinstellungenScreen() {
     { an: false, titel: 'Wiegen (morgens, nüchtern)', zeit: '07:00' },
   ])
   const favs = useLiveQuery(() => db.favoriten.orderBy('anzahl').reverse().toArray(), []) ?? []
+  const eigene = useLiveQuery(() => db.eigene.orderBy('name').toArray(), []) ?? []
   const anzahl = useLiveQuery(async () => ({ eintraege: await db.eintraege.count(), fotos: await db.fotos.count() }), [])
 
   useEffect(() => {
@@ -178,6 +181,21 @@ export default function EinstellungenScreen() {
               <div className="komp-name">{f.name}<div className="klein">{fmt(f.kcal)} kcal · {fmt(f.menge)} {f.einheit} · {f.anzahl}× gegessen</div></div>
               <span />
               <button className="komp-weg" aria-label={`${f.name} vergessen`} onClick={() => db.favoriten.delete(f.id!)}><Icon name="muell" size={18} /></button>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details className="karte">
+        <summary><h2 style={{ margin: 0 }}>Eigene Lebensmittel ({eigene.length})</h2></summary>
+        <p className="klein" style={{ marginTop: 0 }}>Selbst angelegt (Erfassen → „Meine“). Werte pro 100 g bzw. ml.</p>
+        {eigene.length === 0 && <div className="leer">Noch keine angelegt.</div>}
+        <div className="liste">
+          {eigene.map((f) => (
+            <div key={f.id} className="komp">
+              <div className="komp-name">{f.name}<div className="klein">{fmt(f.kcal)} kcal/100 {f.einheit} · {f.portionName} {fmt(f.portion)} {f.einheit}</div></div>
+              <span />
+              <button className="komp-weg" aria-label={`${f.name} löschen`} onClick={() => db.eigene.delete(f.id!)}><Icon name="muell" size={18} /></button>
             </div>
           ))}
         </div>

@@ -20,7 +20,15 @@ export interface Lebensmittel {
   getraenk?: boolean
   /** Zutaten, die schon enthalten sind („Döner mit Sauce“ zählt Sauce nicht doppelt) */
   enthaelt?: string[]
+  /** Benannte Portionsgrößen in g bzw. ml („Scheibe“ → 25) */
+  portionen?: { name: string; g: number }[]
+  /** Gruppe in der Datenbank (Obst, Gerichte …) */
+  kategorie?: string
 }
+
+import { GRUND } from './daten/grund'
+import { GERICHTE } from './daten/gerichte'
+import { SNACKS } from './daten/snacks'
 
 type Zeile = [
   id: string, name: string, syn: string, clip: string,
@@ -53,7 +61,7 @@ const ZEILEN: Zeile[] = [
   ['cornflakes', 'Cornflakes', 'flakes|frühstücksflocken|cerealien|cereals', 'a bowl of cornflakes', 375, 7, 84, 1, 40],
   ['ei', 'Ei (gekocht)', 'eier|frühstücksei|gekochtes ei|hartes ei|weiches ei', 'boiled eggs', 150, 13, 1, 11, 60, 60],
   ['spiegelei', 'Spiegelei', 'spiegeleier|fried egg', 'fried eggs sunny side up', 190, 13, 1, 15, 60, 60],
-  ['ruehrei', 'Rührei', 'rühreier|scrambled eggs', 'scrambled eggs', 160, 11, 1.5, 12, 120],
+  ['ruehrei', 'Rührei', 'rühreier|scrambled eggs|eier rührei|eier als rührei|eiern rührei', 'scrambled eggs', 160, 11, 1.5, 12, 120, 60],
   ['omelett', 'Omelett', 'omelette', 'an omelette', 170, 11, 1.5, 13, 150],
   ['pfannkuchen', 'Pfannkuchen', 'eierkuchen|pfannekuchen|crepe|crêpe|pancake|pancakes', 'pancakes', 220, 7, 28, 9, 160, 80],
   ['marmelade', 'Marmelade', 'konfitüre|gelee|aufstrich', 'jam', 250, 0.4, 60, 0.1, 20],
@@ -238,7 +246,7 @@ const ZEILEN: Zeile[] = [
   ['orangensaft', 'Orangensaft', 'o-saft|osaft', 'a glass of orange juice', 43, 0.7, 9, 0.2, 250, undefined, D],
   ['smoothie', 'Smoothie', 'fruchtsmoothie|green smoothie', 'a smoothie', 55, 0.6, 12, 0.2, 250, undefined, D],
   ['energydrink', 'Energy Drink', 'energy|red bull|monster|redbull|rockstar', 'an energy drink can', 45, 0, 11, 0, 250, undefined, D],
-  ['proteinshake', 'Proteinshake (mit Milch)', 'proteinshake|eiweißshake|protein shake|whey', '', 70, 8.5, 5, 1.8, 330, undefined, D],
+  ['proteinshake', 'Proteinshake (mit Milch)', 'proteinshake|eiweißshake|protein shake', '', 70, 8.5, 5, 1.8, 330, undefined, D],
   ['bier', 'Bier', 'pils|pilsener|helles|lager|export|kölsch|altbier|weizen|weißbier|hefeweizen', 'a glass of beer', 43, 0.5, 3, 0, 500, undefined, D],
   ['bier-alkoholfrei', 'Bier (alkoholfrei)', 'alkoholfreies bier|alkoholfreies weizen|0,0|null komma null', '', 25, 0.4, 5, 0, 500, undefined, D],
   ['radler', 'Radler', 'alster|alsterwasser|diesel', 'a radler beer shandy', 40, 0.3, 6, 0, 500, undefined, D],
@@ -248,7 +256,7 @@ const ZEILEN: Zeile[] = [
   ['cocktail', 'Cocktail', 'longdrink|mojito|caipirinha|cuba libre|gin tonic|wodka energy|sex on the beach', 'a cocktail', 120, 0, 12, 0, 300, undefined, D],
 ]
 
-export const LEBENSMITTEL: Lebensmittel[] = ZEILEN.map(
+const BASIS: Lebensmittel[] = ZEILEN.map(
   ([id, name, syn, clip, kcal, eiweiss, kh, fett, portion, stueck, extra]) => ({
     id, name, clip, kcal, eiweiss, kh, fett, portion, stueck,
     syn: syn ? syn.split('|') : [],
@@ -256,5 +264,64 @@ export const LEBENSMITTEL: Lebensmittel[] = ZEILEN.map(
     enthaelt: extra?.enthaelt,
   }),
 )
+
+/** Kompaktes Zeilenformat der Datenbank-Dateien lesen (siehe daten/grund.ts) */
+export function datenLesen(text: string): Lebensmittel[] {
+  const liste: Lebensmittel[] = []
+  let kategorie = ''
+  for (const roh of text.split('\n')) {
+    const z = roh.trim()
+    if (!z) continue
+    if (z.startsWith('#')) {
+      kategorie = z.slice(1).trim()
+      continue
+    }
+    const [id, name, syn, clip, kcal, eiweiss, kh, fett, portion, stueck, flags = '', portionen = ''] = z.split(';')
+    const enthaelt = flags.match(/e=([\w,-]+)/)?.[1].split(',')
+    liste.push({
+      id, name, clip, kategorie,
+      syn: syn ? syn.split('|') : [],
+      kcal: Number(kcal), eiweiss: Number(eiweiss), kh: Number(kh), fett: Number(fett),
+      portion: Number(portion) || 100,
+      stueck: Number(stueck) || undefined,
+      getraenk: flags.includes('D') || undefined,
+      enthaelt,
+      portionen: portionen
+        ? portionen.split('/').map((p) => { const [n, g] = p.split('='); return { name: n, g: Number(g) } })
+        : undefined,
+    })
+  }
+  return liste
+}
+
+// Benannte Portionen für die Grund-Einträge
+const BASIS_PORTIONEN: Record<string, string> = {
+  gummibaerchen: 'Tüte=200/kleine Tüte=10/Handvoll=30', chips: 'Tüte=175/Handvoll=30/Schale=50',
+  schokolade: 'Tafel=100/Reihe=25/Stück=5', pommes: 'klein=100/mittel=150/groß=200/Schale=150',
+  pizza: 'Pizza=350/halbe Pizza=175/Stück=45', 'pizza-salami': 'Pizza=380/halbe Pizza=190/Stück=48',
+  brot: 'Scheibe=45/dünne Scheibe=30/dicke Scheibe=60', vollkornbrot: 'Scheibe=50', toast: 'Scheibe=25',
+  kaese: 'Scheibe=25', salami: 'Scheibe=10', schinken: 'Scheibe=20', wurst: 'Scheibe=15',
+  joghurt: 'Becher=150/großer Becher=500', skyr: 'Becher=150/großer Becher=450', magerquark: 'Becher=250',
+  nudeln: 'Teller=350/kleiner Teller=250', reis: 'Beutel=125/Teller=250', haferflocken: 'EL=10/Schüssel=60',
+  muesli: 'Schüssel=60/EL=10', cornflakes: 'Schüssel=40', eis: 'Kugel=50/Becher=150', butter: 'Portion=20/TL=5/EL=12',
+  nutella: 'TL=7/EL=20/Portion=15', honig: 'TL=8/EL=20', marmelade: 'TL=8/EL=20/Portion=25', zucker: 'TL=4/EL=12/Würfel=3',
+  oel: 'EL=10/TL=4/Schuss=5', mayo: 'EL=15/TL=5/Portion=20', ketchup: 'EL=15/Portion=20', erdnussbutter: 'TL=7/EL=15',
+  milch: 'Glas=200/Tasse=200/Schuss=30', 'milch-fettarm': 'Glas=200/Tasse=200/Schuss=30', cola: 'Dose=330/Flasche=500/Glas=200/Flasche groß=1000',
+  bier: 'Flasche=500/kleine Flasche=330/Maß=1000/Glas=300/Dose=500', wein: 'Glas=200/Flasche=750/Schoppen=250',
+  apfelsaft: 'Glas=200/Flasche=1000', orangensaft: 'Glas=200', kaffee: 'Tasse=200/Pott=300/Becher=300',
+  doener: 'klein=300/normal=400/groß=550', nuggets: '6er=96/9er=145/20er=320', burger: 'Stück=200', banane: 'kleine=90/große=150',
+  apfel: 'kleiner=130/großer=230', ei: 'Größe M=55/Größe L=65', kuchen: 'Stück=110', torte: 'Stück=130',
+}
+
+export const LEBENSMITTEL: Lebensmittel[] = [
+  ...BASIS,
+  ...datenLesen(GRUND),
+  ...datenLesen(GERICHTE),
+  ...datenLesen(SNACKS),
+].map((l) => {
+  const p = BASIS_PORTIONEN[l.id]
+  if (!p || l.portionen) return l
+  return { ...l, portionen: p.split('/').map((x) => { const [name, g] = x.split('='); return { name, g: Number(g) } }) }
+})
 
 export const LM_NACH_ID = new Map(LEBENSMITTEL.map((l) => [l.id, l]))

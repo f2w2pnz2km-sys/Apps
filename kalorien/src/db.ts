@@ -46,6 +46,30 @@ export interface Favorit {
   zuletzt: number
 }
 
+/** Selbst angelegtes Lebensmittel (Werte pro 100 g bzw. 100 ml) */
+export interface Eigenes {
+  id?: number
+  schluessel: string
+  name: string
+  einheit: 'g' | 'ml'
+  kcal: number
+  eiweiss: number
+  kh: number
+  fett: number
+  portion: number // g bzw. ml einer Portion
+  portionName: string // z. B. „Portion“, „Riegel“, „Becher“
+  erstellt: number
+}
+
+export function eigenesAlsLebensmittel(e: Eigenes): Lebensmittel {
+  return {
+    id: `eigen:${e.id}`, name: e.name, syn: [], clip: '', kategorie: 'Eigene',
+    kcal: e.kcal, eiweiss: e.eiweiss, kh: e.kh, fett: e.fett,
+    portion: e.portion, stueck: e.portion, getraenk: e.einheit === 'ml',
+    portionen: [{ name: e.portionName || 'Portion', g: e.portion }],
+  }
+}
+
 export interface Foto {
   id?: number
   blob: Blob
@@ -115,6 +139,7 @@ export const db = new Dexie('snapkcal') as Dexie & {
   einstellungen: EntityTable<Einstellungen, 'id'>
   favoriten: EntityTable<Favorit, 'id'>
   gewicht: EntityTable<Gewicht, 'datum'>
+  eigene: EntityTable<Eigenes, 'id'>
 }
 
 db.version(1).stores({
@@ -128,6 +153,9 @@ db.version(2).stores({
 })
 db.version(3).stores({
   gewicht: 'datum',
+})
+db.version(4).stores({
+  eigene: '++id, &schluessel, name',
 })
 
 export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
@@ -181,7 +209,7 @@ export async function eintragLoeschen(id: number) {
 }
 
 export async function allesLoeschen() {
-  await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear()])
+  await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear(), db.eigene.clear()])
 }
 
 export function summe(eintraege: Eintrag[]) {

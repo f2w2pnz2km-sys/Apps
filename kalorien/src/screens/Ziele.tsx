@@ -61,6 +61,16 @@ export default function Ziele() {
   useEffect(() => {
     if (gespeichert && !e) setE(gespeichert)
   }, [gespeichert, e])
+  // Automatisch speichern, sobald sich etwas ändert (kein „Speichern“ vergessen)
+  useEffect(() => {
+    if (!e || !gespeichert || JSON.stringify(e) === JSON.stringify(gespeichert)) return
+    const t = setTimeout(async () => {
+      const neu = mitBerechnetenZielen({ ...e, profil_fertig: profilVollstaendig(e) || e.profil_fertig })
+      await db.einstellungen.put({ ...gespeichert, ...neu })
+      setOk(true)
+    }, 500)
+    return () => clearTimeout(t)
+  }, [e, gespeichert])
   if (!e || !gewichte) return null
 
   const set = <K extends keyof Einstellungen>(k: K, v: Einstellungen[K]) => {
@@ -68,6 +78,12 @@ export default function Ziele() {
     setE((alt) => (alt ? { ...alt, [k]: v } : alt))
   }
   const voll = profilVollstaendig(e)
+  const fehlt = [
+    !e.geschlecht && 'Geschlecht',
+    !(e.groesse_cm > 100) && 'Größe',
+    !(e.gewicht_kg > 30) && 'Gewicht',
+    !(alter(e.geburtsdatum) >= 14) && 'Geburtsdatum',
+  ].filter(Boolean) as string[]
   const b = voll ? berechneBedarf(e) : undefined
   const a = alter(e.geburtsdatum)
 
@@ -98,6 +114,9 @@ export default function Ziele() {
 
       <div className="karte">
         <h2>Dein Profil</h2>
+        <p className={fehlt.length ? 'fehler' : 'klein'} style={{ marginTop: 0 }}>
+          {fehlt.length ? `Fehlt noch: ${fehlt.join(', ')}` : '✓ Vollständig – wird automatisch gespeichert.'}
+        </p>
         <div className="feld">
           Geschlecht (für die Formel)
           <div className="auswahl zwei">

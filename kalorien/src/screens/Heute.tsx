@@ -1,3 +1,4 @@
+import { profilVollstaendig } from '../bedarf'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
 import { serie } from '../auswertung'
@@ -100,11 +101,11 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         </div>
       )}
 
-      {!ziel.profil_fertig && (
+      {!profilVollstaendig(ziel) && (
         <div className="karte profil-banner">
           <div>
             <h2 style={{ marginBottom: 4 }}>Dein Bedarf fehlt noch</h2>
-            <div className="klein">Größe, Gewicht, Alter und Aktivität eintragen – dann rechnet die App deine Ziele aus.</div>
+            <div className="klein">Geschlecht, Größe, Gewicht und Geburtsdatum eintragen – dann rechnet die App deine Ziele aus.</div>
           </div>
           <button onClick={() => geh({ screen: 'ziele' })}>Los</button>
         </div>

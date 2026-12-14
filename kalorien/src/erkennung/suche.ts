@@ -93,6 +93,9 @@ export function portionsAuswahl(lm: Lebensmittel): { name: string; g: number }[]
   const liste: { name: string; g: number }[] = [{ name: `Portion (${lm.portion} ${e})`, g: lm.portion }]
   if (lm.stueck && lm.stueck !== lm.portion) liste.push({ name: `Stück (${lm.stueck} ${e})`, g: lm.stueck })
   for (const p of lm.portionen ?? []) if (!liste.some((x) => x.g === p.g && x.name.startsWith(p.name))) liste.push({ name: `${p.name} (${p.g} ${e})`, g: p.g })
-  liste.push({ name: `100 ${e}`, g: 100 })
+  // Getränke: übliche Größen zum schnellen Antippen
+  const groessen = !lm.getraenk ? [] : lm.portion <= 50 ? [20, 40] : [200, 250, 330, 500, 1000]
+  for (const g of groessen) if (!liste.some((x) => x.g === g)) liste.push({ name: g >= 1000 ? `${g / 1000} l` : `${g} ml`, g })
+  if (!lm.getraenk || !liste.some((x) => x.g === 100)) liste.push({ name: `100 ${e}`, g: 100 })
   return liste
 }

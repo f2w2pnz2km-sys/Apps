@@ -6,6 +6,7 @@ import Statistik from './screens/Statistik'
 import Ziele from './screens/Ziele'
 import EinstellungenScreen from './screens/Einstellungen'
 import Pruefen from './screens/Pruefen'
+import Trinken from './screens/Trinken'
 import Icon from './ui/Icon'
 import { datumKey, ladeEinstellungen, type MahlzeitTyp } from './db'
 import { profilAusLink } from './profilLink'
@@ -14,6 +15,7 @@ import { toast } from './ui/toast'
 export type Ansicht =
   | { screen: 'heute' }
   | { screen: 'erfassen'; typ?: MahlzeitTyp }
+  | { screen: 'trinken' }
   | { screen: 'statistik' }
   | { screen: 'ziele' }
   | { screen: 'einstellungen' }
@@ -93,6 +95,7 @@ export default function App() {
       <main key={ansicht.screen} className="einblenden">
         {ansicht.screen === 'heute' && <Heute tag={tag} setTag={setTag} geh={geh} />}
         {ansicht.screen === 'erfassen' && <Erfassen typStart={ansicht.typ} tag={tag} fertig={() => geh({ screen: 'heute' })} />}
+        {ansicht.screen === 'trinken' && <Trinken tag={tag} geh={geh} />}
         {ansicht.screen === 'statistik' && (
           <Statistik
             oeffneTag={(d) => {
@@ -108,9 +111,14 @@ export default function App() {
       <nav className="leiste" aria-label="Navigation">
         {tab(TABS[0])}
         {tab(TABS[1])}
-        <button className="kamera" aria-label="Essen erfassen" onClick={() => geh({ screen: 'erfassen' })}>
-          <Icon name="kamera" size={28} />
-        </button>
+        <div className="mitte">
+          <button className="kamera" aria-label="Essen erfassen" onClick={() => geh({ screen: 'erfassen' })}>
+            <Icon name="kamera" size={28} />
+          </button>
+          <button className={ansicht.screen === 'trinken' ? 'trinken aktiv' : 'trinken'} aria-label="Getränk eintragen" onClick={() => geh({ screen: 'trinken' })}>
+            <Icon name="glas" size={24} />
+          </button>
+        </div>
         {tab(TABS[2])}
         {tab(TABS[3])}
       </nav>

@@ -174,6 +174,7 @@ const EINHEITEN: Record<string, { art: EinheitArt; wert: number }> = {
   kugeln: { art: 'stueck', wert: 1 }, riegel: { art: 'stueck', wert: 1 }, stange: { art: 'stueck', wert: 1 },
   el: { art: 'g', wert: 15 }, essloeffel: { art: 'g', wert: 15 }, tl: { art: 'g', wert: 5 }, teeloeffel: { art: 'g', wert: 5 },
   handvoll: { art: 'g', wert: 30 }, prise: { art: 'g', wert: 1 },
+  shot: { art: 'stueck', wert: 1 }, shots: { art: 'stueck', wert: 1 },
   scoop: { art: 'stueck', wert: 1 }, scoops: { art: 'stueck', wert: 1 }, messloeffel: { art: 'stueck', wert: 1 },
   portion: { art: 'portion', wert: 1 }, portionen: { art: 'portion', wert: 1 }, teller: { art: 'portion', wert: 1 },
   schuessel: { art: 'portion', wert: 1 }, schale: { art: 'portion', wert: 1 }, packung: { art: 'portion', wert: 1 },
@@ -295,6 +296,8 @@ function mengeBerechnen(lm: Lebensmittel, m: Menge, fenster = ''): { menge: numb
   else if (e?.art === 'behaelter') menge = n * (lm.getraenk ? e.wert : lm.portion)
   // Getränk mit bloßer Kommazahl bis 2 („Cola 0,5“, „Bier 0,33“) = Liter
   else if (lm.getraenk && m.komma && m.anzahl !== undefined && m.anzahl > 0 && m.anzahl <= 2 && !Number.isInteger(m.anzahl)) menge = m.anzahl * 1000
+  // Getränk mit bloßer ganzer Zahl ab 20 („Cola 330“, „Wasser 500“) = ml
+  else if (lm.getraenk && m.anzahl !== undefined && m.anzahl >= 20 && Number.isInteger(m.anzahl) && !m.komma) menge = m.anzahl
   else if (m.anzahl !== undefined) menge = n * (lm.stueck ?? lm.portion)
   else menge = lm.portion
   return { menge: menge * (m.faktor ?? 1), explizit }

@@ -8,6 +8,7 @@ const PFADE: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   links: 'M15 5l-7 7 7 7',
   rechts: 'M9 5l7 7-7 7',
+  glas: 'M6 3h12l-1.6 16.2a2 2 0 0 1-2 1.8H9.6a2 2 0 0 1-2-1.8L6 3Zm.6 6h10.8',
   wasser: 'M12 3.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z',
   barcode: 'M4 5v14M7 5v14M11 5v14M14 5v14M17 5v14M20 5v14',
   bild: 'M4 5h16v14H4V5Zm0 11 5-5 4 4 2-2 5 5M15.5 9.5a1 1 0 1 0 0-.01',

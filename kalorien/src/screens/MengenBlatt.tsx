@@ -15,12 +15,14 @@ const ZUB = [
 ] as const
 
 /** Bottom-Sheet: Portion/Menge wählen, optional Zubereitung, Live-Nährwerte */
-export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen }: {
+export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
   lm: Lebensmittel
   start?: number
   zu: () => void
   hinzu: (k: Komponente) => void
   ersetzen?: boolean
+  /** Beschriftung des Knopfs (Standard: Hinzufügen) */
+  knopf?: string
 }) {
   const portionen = useMemo(() => portionsAuswahl(lm), [lm])
   const [basis, setBasis] = useState(start ?? lm.portion) // g/ml einer gewählten Einheit
@@ -83,7 +85,7 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen }: {
           <span className="klein">E {fmt(n.eiweiss_g)} g · KH {fmt(n.kohlenhydrate_g)} g · F {fmt(n.fett_g)} g</span>
         </div>
         <button className="gross" disabled={gramm <= 0} onClick={() => hinzu(komponenteAus(lmZ, gramm))}>
-          {ersetzen ? 'Übernehmen' : 'Hinzufügen'}
+          {knopf ?? (ersetzen ? 'Übernehmen' : 'Hinzufügen')}
         </button>
       </div>
     </div>,

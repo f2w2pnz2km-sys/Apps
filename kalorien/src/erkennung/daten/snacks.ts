@@ -105,7 +105,7 @@ milchkaffee;Milchkaffee;café au lait|kaffee mit milch;;35;1.8;2.5;1.9;300;;D;Ta
 flat-white;Flat White;cortado;flat white;55;3;4;3;180;;D;
 mocca;Mocca;caffe mocha|mokka|mocha;caffe mocha;80;3;10;3;350;;D;
 caramel-latte;Sirup-Latte;caramel latte|vanilla latte|pumpkin spice latte|chai latte|frappuccino;caramel latte with syrup;75;2.5;11;2.4;350;;D;Tall=350/Grande=470/Venti=590
-eiskaffee;Eiskaffee;iced coffee|iced latte|eiscafe;iced coffee with ice cream;100;2;12;5;300;;D;
+eiskaffee;Eiskaffee;eiskaffee mit eis|eiscafe|eiskaffee mit sahne;iced coffee with ice cream;100;2;12;5;300;;D;
 kaffee-zucker;Kaffee mit Zucker;kaffee mit milch und zucker;;30;0.8;5;0.8;250;;D;
 tee-zucker;Tee mit Zucker;tee gesüßt;;20;0;5;0;250;;D;
 matcha-latte;Matcha Latte;;matcha latte;55;3;6;2;300;;D;
@@ -113,12 +113,12 @@ heisse-zitrone;Heiße Zitrone;ingwertee mit honig;;25;0;6;0;250;;D;
 gluehwein;Glühwein;punsch|feuerzangenbowle|eierpunsch;mulled wine;100;0;12;0;200;;D;Tasse=200
 
 # Softdrinks & Säfte
-fanta;Fanta;orangenlimo;orange soda;38;0;9;0;330;;D;Dose=330/Flasche=500
-sprite;Sprite;zitronenlimo|7up|seven up;lemon lime soda;35;0;8.5;0;330;;D;
-spezi;Spezi;mezzo mix|cola mix|paulaner spezi;;42;0;10;0;500;;D;
-fritz-limo;Bio-Limonade;fritz limo|bionade|lemonaid|charitea|club mate|mate;;30;0;7;0;330;;D;
-zero-limo;Limo zero/light;fanta zero|sprite zero|pepsi max|cola light|zuckerfrei;diet soda;1;0;0.2;0;330;;D;
-ginger-ale;Ginger Ale;tonic water|bitter lemon|ginger beer;;38;0;9;0;250;;D;
+fanta;Fanta Orange;fanta|orangenlimo|fanta orange;orange soda;38;0;9;0;330;;D;Dose=330/Flasche=500
+sprite;Sprite;7up|seven up|sprite zitrone;lemon lime soda;35;0;8.5;0;330;;D;
+spezi;Spezi;cola mix|paulaner spezi;;42;0;10;0;500;;D;
+fritz-limo;Bio-Limonade;fritz limo|fritz limo orange|fritz limo zitrone|bio limo;;30;0;7;0;330;;D;
+zero-limo;Limo zero/light;limo zero|limo light|zuckerfrei|limo zuckerfrei;diet soda;1;0;0.2;0;330;;D;
+ginger-ale;Ginger Ale;canada dry|schweppes ginger ale;;38;0;9;0;250;;D;
 multivitaminsaft;Multivitaminsaft;ace saft|multi saft;;50;0.3;11;0.1;250;;D;
 traubensaft;Traubensaft;;grape juice;70;0.3;16;0;250;;D;
 kirschsaft;Kirschnektar;kirschsaft|bananensaft|nektar;;55;0.2;13;0;250;;D;
@@ -126,26 +126,26 @@ tomatensaft;Tomatensaft;gemüsesaft;tomato juice;18;0.8;3;0.1;250;;D;
 kokoswasser;Kokoswasser;;coconut water;19;0.2;4;0.1;330;;D;
 sportgetraenk;Sportgetränk;powerade|gatorade|isotonisches getränk|iso drink;sports drink;25;0;6;0;500;;D;
 vitaminwater;Vitaminwasser;vitamin water|aromawasser|near water;;18;0;4;0;500;;D;
-mineralwasser;Mineralwasser;sprudel|stilles wasser|leitungswasser|sprudelwasser;;0;0;0;0;500;;D;Glas=250/Flasche=500/Flasche groß=1000
+mineralwasser;Mineralwasser;mineral wasser|wasser still|naturell;;0;0;0;0;500;;DW;Glas=250/Flasche=500/Flasche groß=1000
 milchshake;Milchshake;shake|milkshake|erdbeershake|bananenmilch|schokoshake;milkshake;110;3.5;16;3.5;400;;D;
 proteindrink;Proteindrink fertig;protein milch|müllermilch protein|yfood|protein drink;protein drink;60;7;5;1.2;400;;D;Flasche=400
 yfood;Trinkmahlzeit;yfood|huel|trinkmahlzeit|saturo;meal replacement drink;100;6;9;4.5;500;;D;Flasche=500
 muellermilch;Müllermilch;milchmischgetränk|kakao fertig|schokomilch flasche;flavored milk drink;80;3.3;12;1.6;400;;D;Flasche=400
-energy-zero;Energy Drink zero;red bull sugarfree|monster ultra|zero energy;;3;0;0.5;0;500;;D;Dose=250/Dose groß=500
+energy-zero;Energy Drink zero;zero energy|energy zero|energy zuckerfrei;;3;0;0.5;0;500;;D;Dose=250/Dose groß=500
 
 # Alkohol
 bier-flasche;Bier (Flasche 0,33);bier 0,33|flasche bier|kleines bier;;43;0.5;3;0;330;;D;
 bier-mass;Maß Bier;maß|mass bier;a liter of beer;43;0.5;3;0;1000;;D;
-weizenbier;Weizenbier;hefeweizen|weißbier|weizen;wheat beer;47;0.5;3.5;0;500;;D;
+weizenbier;Hefeweizen;hefeweizen|weißbier|weizen;wheat beer;47;0.5;3.5;0;500;;D;
 craft-beer;IPA / Craft Beer;ipa|craft beer|starkbier|bockbier;ipa beer;60;0.6;5;0;330;;D;
 rotwein;Rotwein;;a glass of red wine;85;0.1;2.5;0;200;;D;Glas=200/Flasche=750
 weisswein;Weißwein;;a glass of white wine;80;0.1;2.6;0;200;;D;Glas=200/Flasche=750
-weinschorle;Weinschorle;schorle wein|gespritzter;;40;0;1.3;0;250;;D;
-aperol;Aperol Spritz;aperol|spritz|hugo|lillet wild berry;aperol spritz cocktail;90;0;10;0;250;;D;
-longdrink;Longdrink;wodka cola|jacky cola|gin tonic|wodka o|cuba libre|whisky cola;long drink cocktail;80;0;10;0;300;;D;
-mixbier;Biermischgetränk;cola bier|bier mix|desperados|mixery;;50;0.3;6;0;330;;D;
-cider;Cider;apfelwein|äppler|ebbelwoi;cider;45;0;3;0;300;;D;
-likoer;Likör;baileys|amaretto|eierlikör|kräuterlikör;cream liqueur;320;2;25;14;40;;D;
-shot;Kurzer;pfeffi|berliner luft|kleiner feigling|shot;;200;0;10;0;20;;D;
-cocktail-sahne;Cremiger Cocktail;pina colada|white russian|swimming pool;pina colada;180;1;20;7;300;;D;
+weinschorle;Weinschorle;schorle wein|gespritzter|weißweinschorle|rotweinschorle;;40;0;1.3;0;250;;D;
+aperol;Spritz (allgemein);spritz drink;aperol spritz cocktail;90;0;10;0;250;;D;
+longdrink;Longdrink;longdrinks|mische|mischgetränk glas;long drink cocktail;80;0;10;0;300;;D;
+mixbier;Biermischgetränk;bier mix|biermix;;50;0.3;6;0;330;;D;
+cider;Apfelwein;apfelwein|äppler|ebbelwoi;cider;45;0;3;0;300;;D;
+likoer;Likör;likör glas;cream liqueur;320;2;25;14;40;;D;
+shot;Kurzer;shot|shots|schnaps shot;;200;0;10;0;20;;D;
+cocktail-sahne;Cremiger Cocktail;sahne cocktail|cremecocktail;pina colada;180;1;20;7;300;;D;
 `

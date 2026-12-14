@@ -94,7 +94,7 @@ paniermehl;Paniermehl;semmelbrösel;breadcrumbs;360;11;73;2;20;;;
 
 # Milch & Käse
 buttermilch;Buttermilch;;buttermilk;37;3.5;4;0.5;250;;D;Becher=500
-kefir;Kefir;ayran|trinkjoghurt;kefir;55;3.3;4;3;250;;D;
+kefir;Kefir;trinkjoghurt;kefir;55;3.3;4;3;250;;D;
 sojamilch;Sojadrink;sojamilch|soja drink;;40;3.5;1.5;2;250;;D;
 mandelmilch;Mandeldrink;mandelmilch;;25;0.5;3;1.1;250;;D;
 kondensmilch;Kondensmilch;kaffeesahne|bärenmarke;;130;6.5;10;7.5;10;;;

@@ -200,6 +200,36 @@ export async function wasserHinzu(ml: number, datum = datumKey()) {
   })
 }
 
+/** Getränk direkt eintragen (ohne Prüfen-Schritt). Wasser landet im Wasser-Zähler. */
+export async function getraenkEintragen(k: Komponente, opt: { datum?: string; wasser?: boolean; quelle?: Quelle } = {}): Promise<'wasser' | 'eintrag'> {
+  const datum = opt.datum ?? datumKey()
+  if (opt.wasser) {
+    await wasserHinzu(Math.round(k.menge), datum)
+    return 'wasser'
+  }
+  const heute = datum === datumKey()
+  const d = new Date(`${datum}T12:00:00`)
+  const daten: Omit<Eintrag, 'id'> = {
+    zeitpunkt: heute ? Date.now() : d.getTime(),
+    datum,
+    typ: 'Getränk',
+    name: k.name,
+    beschreibung: `${k.name}, ${k.menge} ml`,
+    ml: k.menge,
+    kcal: k.kcal,
+    eiweiss_g: k.eiweiss_g,
+    kohlenhydrate_g: k.kohlenhydrate_g,
+    fett_g: k.fett_g,
+    quelle: opt.quelle ?? 'Erkennung',
+    ki_sicherheit: 'hoch',
+    korrigiert: false,
+    komponenten: [k],
+  }
+  await db.eintraege.add(daten)
+  await favoritMerken(daten)
+  return 'eintrag'
+}
+
 export async function eintragLoeschen(id: number) {
   await db.transaction('rw', db.eintraege, db.fotos, async () => {
     const e = await db.eintraege.get(id)

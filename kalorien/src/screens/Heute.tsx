@@ -154,6 +154,9 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         <div className="wasser-glaeser" aria-hidden="true">
           {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(wasserMl / 250) ? 'voll' : ''} />)}
         </div>
+        <button className="getraenk-link" onClick={() => geh({ screen: 'trinken' })}>
+          <Icon name="glas" size={18} /> Anderes Getränk eintragen
+        </button>
       </div>
 
       {MAHLZEITEN.map((typ) => {
@@ -168,7 +171,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
                 <h3>{typ}</h3>
                 <div className="klein">{liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
               </div>
-              <button aria-label={`${typ} hinzufügen`} onClick={() => geh({ screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
+              <button aria-label={`${typ} hinzufügen`} onClick={() => geh(typ === 'Getränk' ? { screen: 'trinken' } : { screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
             </div>
             {!liste.length && gesternListe.length > 0 && (
               <button className="wie-gestern" onClick={async () => {

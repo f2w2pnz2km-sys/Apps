@@ -18,6 +18,8 @@ export interface Lebensmittel {
   /** Gewicht eines Stücks / einer Scheibe in g (falls zählbar) */
   stueck?: number
   getraenk?: boolean
+  /** Zählt als Wasser (landet im Wasser-Zähler statt als Eintrag) */
+  wasser?: boolean
   /** Zutaten, die schon enthalten sind („Döner mit Sauce“ zählt Sauce nicht doppelt) */
   enthaelt?: string[]
   /** Benannte Portionsgrößen in g bzw. ml („Scheibe“ → 25) */
@@ -30,6 +32,7 @@ import { GRUND } from './daten/grund'
 import { GERICHTE } from './daten/gerichte'
 import { SNACKS } from './daten/snacks'
 import { MEHR } from './daten/mehr'
+import { GETRAENKE } from './daten/getraenke'
 
 type Zeile = [
   id: string, name: string, syn: string, clip: string,
@@ -227,7 +230,7 @@ const ZEILEN: Zeile[] = [
   ['zucker', 'Zucker', 'würfelzucker', 'sugar', 400, 0, 100, 0, 5],
 
   // ── Getränke (pro 100 ml) ──────────────────────────────────────
-  ['wasser', 'Wasser', 'mineralwasser|sprudel|leitungswasser|stilles wasser', 'a glass of water', 0, 0, 0, 0, 250, undefined, D],
+  ['wasser', 'Wasser', 'stilles wasser|glas wasser|h2o', 'a glass of water', 0, 0, 0, 0, 250, undefined, D],
   ['kaffee', 'Kaffee (schwarz)', 'kaffee|filterkaffee|americano|café crema|kaffee schwarz', 'a cup of black coffee', 2, 0.2, 0.3, 0, 200, undefined, D],
   ['kaffee-milch', 'Kaffee mit Milch', 'milchkaffee|kaffee mit milch|café au lait|flat white', 'coffee with milk', 15, 0.8, 1.2, 0.7, 250, undefined, D],
   ['espresso', 'Espresso', 'ristretto', 'an espresso', 2, 0.1, 0.3, 0.2, 30, undefined, D],
@@ -238,23 +241,23 @@ const ZEILEN: Zeile[] = [
   ['milch-fettarm', 'Milch (1,5 %)', 'fettarme milch|h-milch', '', 47, 3.4, 4.9, 1.5, 250, undefined, D],
   ['hafermilch', 'Haferdrink', 'hafermilch|haferdrink|sojamilch|mandelmilch|pflanzendrink', '', 45, 0.5, 7, 1.5, 250, undefined, D],
   ['kakao', 'Kakao', 'kakao|kaba|trinkschokolade|heiße schokolade|schokomilch', 'hot chocolate', 75, 3.5, 10, 2.5, 250, undefined, D],
-  ['cola', 'Cola', 'coca cola|coke|pepsi|spezi|mezzo mix|fritz kola', 'a glass of cola', 42, 0, 10.6, 0, 330, undefined, D],
-  ['cola-zero', 'Cola Zero/Light', 'cola zero|coke zero|cola light|pepsi max', '', 0.3, 0, 0, 0, 330, undefined, D],
-  ['limo', 'Limonade', 'limo|fanta|sprite|7up|zitronenlimonade|orangenlimonade|brause|bitter lemon|ginger ale', 'a glass of lemonade soda', 40, 0, 9.5, 0, 330, undefined, D],
-  ['eistee', 'Eistee', 'ice tea|icetea|lipton', 'iced tea', 30, 0, 7, 0, 330, undefined, D],
+  ['cola', 'Cola', 'cola getränk|colagetränk', 'a glass of cola', 42, 0, 10.6, 0, 330, undefined, D],
+  ['cola-zero', 'Cola Zero/Light', 'cola ohne zucker', '', 0.3, 0, 0, 0, 330, undefined, D],
+  ['limo', 'Limonade', 'limo|limonade', 'a glass of lemonade soda', 40, 0, 9.5, 0, 330, undefined, D],
+  ['eistee', 'Eistee', 'ice tea|icetea|eis tee', 'iced tea', 30, 0, 7, 0, 330, undefined, D],
   ['apfelschorle', 'Apfelschorle', 'schorle|saftschorle|johannisbeerschorle|rhabarberschorle', 'a glass of apple spritzer', 24, 0, 5.5, 0, 500, undefined, D],
   ['apfelsaft', 'Apfelsaft', 'saft|traubensaft|multivitaminsaft|fruchtsaft', 'a glass of apple juice', 46, 0.1, 11, 0.1, 250, undefined, D],
   ['orangensaft', 'Orangensaft', 'o-saft|osaft', 'a glass of orange juice', 43, 0.7, 9, 0.2, 250, undefined, D],
   ['smoothie', 'Smoothie', 'fruchtsmoothie|green smoothie', 'a smoothie', 55, 0.6, 12, 0.2, 250, undefined, D],
-  ['energydrink', 'Energy Drink', 'energy|red bull|monster|redbull|rockstar', 'an energy drink can', 45, 0, 11, 0, 250, undefined, D],
+  ['energydrink', 'Energy Drink', 'energy|energydrink|energy dose', 'an energy drink can', 45, 0, 11, 0, 250, undefined, D],
   ['proteinshake', 'Proteinshake (mit Milch)', 'proteinshake|eiweißshake|protein shake', '', 70, 8.5, 5, 1.8, 330, undefined, D],
-  ['bier', 'Bier', 'pils|pilsener|helles|lager|export|kölsch|altbier|weizen|weißbier|hefeweizen', 'a glass of beer', 43, 0.5, 3, 0, 500, undefined, D],
-  ['bier-alkoholfrei', 'Bier (alkoholfrei)', 'alkoholfreies bier|alkoholfreies weizen|0,0|null komma null', '', 25, 0.4, 5, 0, 500, undefined, D],
+  ['bier', 'Bier', 'bierchen|flasche bier|bier vom fass|pint', 'a glass of beer', 43, 0.5, 3, 0, 500, undefined, D],
+  ['bier-alkoholfrei', 'Bier (alkoholfrei)', 'alkoholfreies bier|null komma null', '', 25, 0.4, 5, 0, 500, undefined, D],
   ['radler', 'Radler', 'alster|alsterwasser|diesel', 'a radler beer shandy', 40, 0.3, 6, 0, 500, undefined, D],
-  ['wein', 'Wein', 'rotwein|weißwein|rosé|weinschorle', 'a glass of wine', 83, 0.1, 2.6, 0, 200, undefined, D],
-  ['sekt', 'Sekt', 'prosecco|champagner|aperol spritz|hugo', 'a glass of sparkling wine', 85, 0.2, 4, 0, 100, undefined, D],
-  ['schnaps', 'Schnaps', 'wodka|vodka|korn|jägermeister|ouzo|whisky|rum|gin|tequila|shot', 'a shot of liquor', 230, 0, 0, 0, 20, undefined, D],
-  ['cocktail', 'Cocktail', 'longdrink|mojito|caipirinha|cuba libre|gin tonic|wodka energy|sex on the beach', 'a cocktail', 120, 0, 12, 0, 300, undefined, D],
+  ['wein', 'Wein', 'glas wein|vino', 'a glass of wine', 83, 0.1, 2.6, 0, 200, undefined, D],
+  ['sekt', 'Sekt', 'schaumwein glas', 'a glass of sparkling wine', 85, 0.2, 4, 0, 100, undefined, D],
+  ['schnaps', 'Schnaps', 'schnäpschen|kurzer schnaps', 'a shot of liquor', 230, 0, 0, 0, 20, undefined, D],
+  ['cocktail', 'Cocktail', 'cocktails|drink|mixgetränk', 'a cocktail', 120, 0, 12, 0, 300, undefined, D],
 ]
 
 const BASIS: Lebensmittel[] = ZEILEN.map(
@@ -262,6 +265,7 @@ const BASIS: Lebensmittel[] = ZEILEN.map(
     id, name, clip, kcal, eiweiss, kh, fett, portion, stueck,
     syn: syn ? syn.split('|') : [],
     getraenk: extra?.getraenk,
+    wasser: id === 'wasser' || undefined,
     enthaelt: extra?.enthaelt,
   }),
 )
@@ -286,6 +290,7 @@ export function datenLesen(text: string): Lebensmittel[] {
       portion: Number(portion) || 100,
       stueck: Number(stueck) || undefined,
       getraenk: flags.includes('D') || undefined,
+      wasser: flags.includes('W') || undefined,
       enthaelt,
       portionen: portionen
         ? portionen.split('/').map((p) => { const [n, g] = p.split('='); return { name: n, g: Number(g) } })
@@ -307,6 +312,7 @@ const BASIS_PORTIONEN: Record<string, string> = {
   muesli: 'Schüssel=60/EL=10', cornflakes: 'Schüssel=40', eis: 'Kugel=50/Becher=150', butter: 'Portion=20/TL=5/EL=12',
   nutella: 'TL=7/EL=20/Portion=15', honig: 'TL=8/EL=20', marmelade: 'TL=8/EL=20/Portion=25', zucker: 'TL=4/EL=12/Würfel=3',
   oel: 'EL=10/TL=4/Schuss=5', mayo: 'EL=15/TL=5/Portion=20', ketchup: 'EL=15/Portion=20', erdnussbutter: 'TL=7/EL=15',
+  wasser: 'Glas=250/Flasche=500/Flasche groß=1000/kleine Flasche=330', tee: 'Tasse=250/Becher=300/Kanne=1000',
   milch: 'Glas=200/Tasse=200/Schuss=30', 'milch-fettarm': 'Glas=200/Tasse=200/Schuss=30', cola: 'Dose=330/Flasche=500/Glas=200/Flasche groß=1000',
   bier: 'Flasche=500/kleine Flasche=330/Maß=1000/Glas=300/Dose=500', wein: 'Glas=200/Flasche=750/Schoppen=250',
   apfelsaft: 'Glas=200/Flasche=1000', orangensaft: 'Glas=200', kaffee: 'Tasse=200/Pott=300/Becher=300',
@@ -320,6 +326,7 @@ export const LEBENSMITTEL: Lebensmittel[] = [
   ...datenLesen(GERICHTE),
   ...datenLesen(SNACKS),
   ...datenLesen(MEHR),
+  ...datenLesen(GETRAENKE),
 ].map((l) => {
   const p = BASIS_PORTIONEN[l.id]
   if (!p || l.portionen) return l

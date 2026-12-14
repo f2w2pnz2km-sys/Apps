@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -8,7 +8,7 @@ import {
 import { verkleinern } from '../bild'
 import { schaetzen } from '../ki'
 import { baueIndex, komponenteAus, summieren, textErkennen, type Komponente } from '../erkennung/text'
-import { fotoErkennen, modellWarSchonGeladen, type FotoTreffer } from '../erkennung/foto'
+import { downloadAbo, downloadStand, fotoErkennen, modellHerunterladen, modellWarSchonGeladen, type FotoTreffer } from '../erkennung/foto'
 import { barcodeAusFoto, produktLaden, produkteSuchen } from '../erkennung/barcode'
 import { suchen } from '../erkennung/suche'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
@@ -64,6 +64,8 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
   const [treffer, setTreffer] = useState<FotoTreffer[]>()
   const [fotoStatus, setFotoStatus] = useState<string>()
   const fotoLauf = useRef(0)
+  const dl = useSyncExternalStore(downloadAbo, downloadStand)
+  const modellDa = dl.phase === 'bereit' || modellWarSchonGeladen()
 
   // Barcode & Online
   const [barcodeOffen, setBarcodeOffen] = useState(false)
@@ -165,7 +167,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
       setFoto(klein)
       setTreffer(undefined)
       setFotoStatus(undefined)
-      if (modellWarSchonGeladen()) erkenneFoto(klein)
+      if (modellWarSchonGeladen() || downloadStand().phase === 'bereit') erkenneFoto(klein)
     } catch (e) {
       setFehler(String(e))
     }
@@ -358,10 +360,29 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
             </div>
             <button className="geist rund" aria-label="Foto entfernen" onClick={fotoWeg}><Icon name="x" /></button>
           </div>
-          {!treffer && !fotoStatus && (
+          {!treffer && !fotoStatus && modellDa && (
             <button className="sekundaer voll" onClick={() => erkenneFoto(foto!)}>
-              <Icon name="funken" size={18} /> Foto erkennen{modellWarSchonGeladen() ? '' : ' (lädt einmalig ca. 115 MB – oder vorher in Einstellungen)'}
+              <Icon name="funken" size={18} /> Foto erkennen
             </button>
+          )}
+          {!treffer && !fotoStatus && !modellDa && (dl.phase === 'aus' || dl.phase === 'fehler') && (
+            <>
+              {dl.phase === 'fehler' && <p className="fehler">Download hat nicht geklappt: {dl.text}</p>}
+              <button className="sekundaer voll" onClick={() => modellHerunterladen().then(() => foto && erkenneFoto(foto)).catch(() => {})}>
+                <Icon name="download" size={18} /> Foto-Erkennung laden (einmalig ca. 115 MB, WLAN)
+              </button>
+            </>
+          )}
+          {!modellDa && (dl.phase === 'laedt' || dl.phase === 'startet' || dl.phase === 'test') && (
+            <div className="download">
+              <div className="download-zeile">
+                <b>{dl.phase === 'laedt' ? 'Lädt Foto-Erkennung …' : dl.text ?? 'Starte …'}</b>
+                <span className="zahl-tab">{dl.phase === 'laedt' && dl.gesamt ? `${Math.round((dl.geladen / dl.gesamt) * 100)} %` : ''}</span>
+              </div>
+              <div className="download-bahn"><div className={dl.phase === 'laedt' ? 'download-fuell' : 'download-fuell unbestimmt'}
+                style={{ width: dl.phase === 'laedt' && dl.gesamt ? `${Math.min(100, (dl.geladen / dl.gesamt) * 100)}%` : '100%' }} /></div>
+              {dl.phase === 'laedt' && <div className="klein zahl-tab">{fmt(dl.geladen / 1e6)} von {fmt(dl.gesamt / 1e6)} MB · App offen lassen</div>}
+            </div>
           )}
           {treffer && (
             <div className="ergebnisse">

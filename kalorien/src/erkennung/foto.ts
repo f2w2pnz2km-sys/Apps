@@ -46,7 +46,16 @@ function bibliothek(): Promise<Transformers> {
   tModul ??= import('@huggingface/transformers').then((t) => {
     t.env.allowLocalModels = false
     t.env.useBrowserCache = true
+    sessionStorage.removeItem('snapkcal-neu-geladen')
     return t
+  }).catch((e) => {
+    tModul = undefined
+    // Typisch nach einem Update: die alte App sucht eine Datei, die es nicht mehr gibt → neu laden
+    if (!sessionStorage.getItem('snapkcal-neu-geladen')) {
+      sessionStorage.setItem('snapkcal-neu-geladen', '1')
+      location.reload()
+    }
+    throw new Error(`App-Dateien nicht ladbar (${e instanceof Error ? e.message : e}). App ganz schließen und neu öffnen.`)
   })
   return tModul
 }

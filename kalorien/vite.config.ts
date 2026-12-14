@@ -4,7 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // Relative Pfade: funktioniert unter /Apps/kalorien/ und /apps/kalorien/
 const jetzt = new Date()
-const version = `${jetzt.getFullYear()}.${jetzt.getMonth() + 1}.${jetzt.getDate()}`
+const zwei = (n: number) => String(n).padStart(2, '0')
+const version = `${jetzt.getFullYear()}.${jetzt.getMonth() + 1}.${jetzt.getDate()}-${zwei(jetzt.getUTCHours())}${zwei(jetzt.getUTCMinutes())}`
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },

@@ -1,5 +1,6 @@
 // Kleine Auswertungen über alle Einträge
-import { db, datumKey, summe, type Eintrag } from './db'
+import { db, datumKey, summe, type Eintrag, type Einstellungen, type Gewicht } from './db'
+import { berechneBedarf, profilVollstaendig, ZIELE } from './bedarf'
 import { tagVerschieben, zuDatum } from './ui/format'
 
 /** Tage in Folge mit mindestens einem Eintrag (bis heute; ist heute noch leer, zählt ab gestern) */
@@ -52,13 +53,55 @@ export async function echterVerbrauch(): Promise<EchterVerbrauch | undefined> {
   const proTag = new Map<string, Eintrag[]>()
   for (const e of eintraege) proTag.set(e.datum, [...(proTag.get(e.datum) ?? []), e])
   const erfassteTage = proTag.size
-  if (erfassteTage < tage * 0.75) return
+  // Ausgelassene Tage machen nichts kaputt: gerechnet wird mit dem Schnitt der erfassten Tage
+  if (erfassteTage < tage * 0.6) return
   const schnittKcal = [...proTag.values()].reduce((s, l) => s + summe(l).kcal, 0) / erfassteTage
-  // Wiegungen schwanken stark → Schnitt aus je bis zu 3 Werten am Anfang und Ende
-  const anfang = gewichte.slice(0, Math.min(3, Math.floor(gewichte.length / 2) || 1))
-  const ende = gewichte.slice(-Math.min(3, Math.floor(gewichte.length / 2) || 1))
-  const schnitt = (l: { kg: number }[]) => l.reduce((s, w) => s + w.kg, 0) / l.length
-  const aenderungKg = schnitt(ende) - schnitt(anfang)
+  // Wiegungen schwanken stark → mit der geglätteten Trendlinie rechnen (Vorlauf von bis zu 2 Wochen)
+  const vorlauf = await db.gewicht.where('datum').between(tagVerschieben(start, -14), heute, true, true).sortBy('datum')
+  const trend = new Map(gewichtTrend(vorlauf).map((t) => [t.datum, t.trend]))
+  const aenderungKg = (trend.get(letzte.datum) ?? letzte.kg) - (trend.get(erste.datum) ?? erste.kg)
   const kcal = Math.round((schnittKcal - (aenderungKg * 7700) / tage) / 10) * 10
   return { kcal, tage, erfassteTage, aenderungKg: Math.round(aenderungKg * 10) / 10, schnittKcal: Math.round(schnittKcal) }
 }
+
+/** Geglättete Gewichts-Trendlinie (gleitender Schnitt, ca. 10 % pro Tag) – Wasser-Schwankungen fallen raus */
+export function gewichtTrend(werte: Gewicht[]): { datum: string; kg: number; trend: number }[] {
+  const aus: { datum: string; kg: number; trend: number }[] = []
+  let t: number | undefined
+  let vorher: string | undefined
+  for (const w of werte) {
+    if (t === undefined || !vorher) t = w.kg
+    else {
+      const tage = Math.max(1, Math.round((zuDatum(w.datum).getTime() - zuDatum(vorher).getTime()) / 864e5))
+      t = t + (1 - 0.9 ** tage) * (w.kg - t)
+    }
+    vorher = w.datum
+    aus.push({ datum: w.datum, kg: w.kg, trend: Math.round(t * 100) / 100 })
+  }
+  return aus
+}
+
+/** Neue Tagesziele aus dem echten Verbrauch (Ziel-Plus/Minus bleibt, nie unter Grundumsatz) */
+export function zieleAusVerbrauch(e: Einstellungen, verbrauch: number) {
+  const delta = ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0
+  const b = profilVollstaendig(e) ? berechneBedarf(e) : undefined
+  const kcal = Math.round(Math.max(b?.grundumsatz ?? 1200, verbrauch + delta) / 10) * 10
+  const eiweiss = b?.eiweiss_g ?? e.eiweiss_ziel_g
+  const fett = Math.round((kcal * 0.3) / 9)
+  return {
+    kcal_ziel: kcal, eiweiss_ziel_g: eiweiss, fett_ziel_g: fett,
+    kohlenhydrate_ziel_g: Math.max(0, Math.round((kcal - eiweiss * 4 - fett * 9) / 4)),
+  }
+}
+
+/** Wochen-Check-in fällig? Höchstens alle 7 Tage, nur wenn sich das Ziel spürbar ändert */
+const CHECKIN_KEY = 'snapkcal-checkin'
+export function checkinFaellig(e: Einstellungen, verbrauch?: EchterVerbrauch): ReturnType<typeof zieleAusVerbrauch> | undefined {
+  if (!verbrauch) return
+  const zuletzt = localStorage.getItem(CHECKIN_KEY)
+  if (zuletzt && tagVerschieben(zuletzt, 7) > datumKey()) return
+  const neu = zieleAusVerbrauch(e, verbrauch.kcal)
+  if (Math.abs(neu.kcal_ziel - e.kcal_ziel) < 50) return
+  return neu
+}
+export const checkinErledigt = () => localStorage.setItem(CHECKIN_KEY, datumKey())

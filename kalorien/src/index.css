@@ -269,6 +269,7 @@ span.pfeil { box-shadow: none; background: none; display: inline-block; }
 .diagramm .balken.aktiv { fill: var(--text); }
 .diagramm .linie { fill: none; stroke: var(--akzent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .diagramm .punkt { fill: var(--akzent); stroke: var(--flaeche); stroke-width: 2; }
+.diagramm .punkt.leise { fill: color-mix(in srgb, var(--akzent) 40%, var(--flaeche)); stroke-width: 1; }
 .diagramm .treffer { fill: transparent; cursor: pointer; }
 .tooltip { background: var(--text); color: var(--flaeche); border-radius: 12px; padding: 8px 12px; font-size: .85rem; line-height: 1.4; margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .tooltip b { font-size: 1rem; }
@@ -437,3 +438,14 @@ body:has(.korb) .toast { bottom: calc(env(safe-area-inset-bottom) + 220px); }
 .foto-mini img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
 .foto-mini .klein { flex: 1; }
 .foto-mini button.geist { min-height: 38px; padding: 6px 10px; font-size: .85rem; }
+.schalter-zeile { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0 4px; border-top: 1px solid var(--linie); margin-top: 8px; cursor: pointer; }
+.schalter-zeile input { width: 22px; height: 22px; accent-color: var(--akzent); flex: none; margin-top: 2px; }
+.schalter-zeile > span { display: flex; flex-direction: column; gap: 2px; }
+.woche-zeile { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linie); font-size: .85rem; color: var(--text-2); }
+.woche-zeile b { color: var(--text); }
+.checkin { border: 2px solid var(--akzent); }
+.checkin .knoepfe { display: flex; gap: 8px; margin-top: 10px; }
+.checkin .knoepfe button { flex: 1; }
+.koffein-zeile { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .85rem; color: var(--text-2); }
+.koffein-zeile b { color: var(--text); }
+.koffein-zeile .warn-text b { color: var(--warn); }

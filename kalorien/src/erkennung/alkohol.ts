@@ -60,3 +60,36 @@ export function alkoholVon(e: Eintrag): { g: number; drinks: number } {
 export function alkoholSumme(liste: Eintrag[]) {
   return liste.reduce((a, e) => { const x = alkoholVon(e); return { g: a.g + x.g, drinks: a.drinks + x.drinks } }, { g: 0, drinks: 0 })
 }
+
+// ── Koffein (mg pro 100 ml, Richtwerte) ─────────────────────────
+const KOFFEIN: Record<string, number> = {
+  cola: 10, 'cola-zero': 12, 'coca-cola': 10, 'coca-cola-zero': 12, 'coca-cola-light': 12, 'cherry-coke': 10, pepsi: 10,
+  'pepsi-max': 12, 'fritz-kola': 25, 'afri-cola': 25, 'cola-discounter': 10, 'cola-zero-discounter': 10, 'mezzo-mix': 8,
+  'mezzo-mix-zero': 8, spezi: 8, 'schwip-schwap': 8, diesel: 5, mixery: 5,
+  energydrink: 32, 'energy-zero': 32, 'red-bull': 32, 'red-bull-zero': 32, monster: 32, 'monster-ultra': 32, goenrgy: 32,
+  rockstar: 32, 'rockstar-zero': 32, 'energy-discounter': 32, 'energy-zero-discounter': 32,
+  'wodka-energy': 27, 'jaeger-energy': 27,
+  'club-mate': 20, 'mate-tee': 15, kaffee: 40, 'kaffee-milch': 30, espresso: 200, cappuccino: 30, latte: 25,
+  'latte-macchiato': 25, milchkaffee: 30, 'flat-white': 60, mocca: 25, 'caramel-latte': 22, eiskaffee: 20,
+  'kaffee-zucker': 35, 'cold-brew': 60, 'iced-latte': 25, 'kaffee-hafer': 30, 'kaffee-becher': 25, 'matcha-latte': 20,
+  tee: 15, 'tee-zucker': 15, eistee: 8, 'eistee-discounter': 8, 'lipton-peach': 8, 'lipton-lemon': 8, 'lipton-green': 8,
+  'lipton-zero': 8, 'fuze-peach': 7, 'fuze-lemon': 7, 'fuze-green': 7, 'fuze-zero': 7, 'arizona-green': 7,
+  'arizona-peach': 7, 'arizona-lemon': 7, 'arizona-palmer': 5, 'arizona-pomegranate': 7, 'arizona-blueberry': 7,
+  'arizona-zero': 7, kakao: 2, 'bubble-tea': 10,
+}
+const KOFFEIN_NAME = new Map(LEBENSMITTEL.filter((l) => KOFFEIN[l.id]).map((l) => [norm(l.name), l.id]))
+
+/** Koffein (mg) und Zucker aus Getränken (g, ≈ Kohlenhydrate) eines Eintrags */
+export function koffeinZucker(e: Eintrag): { mg: number; zucker: number } {
+  const teile = e.komponenten?.length
+    ? e.komponenten.filter((k) => !k.enthalten && k.einheit === 'ml')
+    : e.ml && !e.gramm ? [{ lmId: '', name: e.name, menge: e.ml, kohlenhydrate_g: e.kohlenhydrate_g }] : []
+  let mg = 0
+  let zucker = 0
+  for (const k of teile) {
+    const pro100 = KOFFEIN[k.lmId] ?? KOFFEIN[KOFFEIN_NAME.get(norm(k.name)) ?? ''] ?? 0
+    mg += (k.menge * pro100) / 100
+    zucker += k.kohlenhydrate_g
+  }
+  return { mg, zucker }
+}

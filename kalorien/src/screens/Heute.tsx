@@ -1,14 +1,14 @@
 import { profilVollstaendig } from '../bedarf'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
-import { serie } from '../auswertung'
+import { checkinErledigt, checkinFaellig, echterVerbrauch, serie } from '../auswertung'
 import { toast } from '../ui/toast'
 import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
 import AlkoholZeile from '../ui/AlkoholZeile'
 import Icon from '../ui/Icon'
-import { fmt, tagVerschieben, tagTitel, tagUnterzeile } from '../ui/format'
+import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart } from '../ui/format'
 
 const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
 
@@ -43,12 +43,18 @@ function Makro({ label, wert, ziel, farbe }: { label: string; wert: number; ziel
   )
 }
 
+const istHeuteCheck = (tag: string) => tag === datumKey()
+
 export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: string) => void; geh: (a: Ansicht) => void }) {
   const eintraege = useLiveQuery(() => db.eintraege.where('datum').equals(tag).sortBy('zeitpunkt'), [tag])
   const ziel = useLiveQuery(ladeEinstellungen)
   const wasser = useLiveQuery(() => db.wasser.get(tag), [tag])
   const vortag = useLiveQuery(() => db.eintraege.where('datum').equals(tagVerschieben(tag, -1)).sortBy('zeitpunkt'), [tag]) ?? []
   const folge = useLiveQuery(serie, []) ?? 0
+  const woStart = wochenStart(tag)
+  const wocheVorher = useLiveQuery(() => db.eintraege.where('datum').between(woStart, tag, true, false).toArray(), [woStart, tag]) ?? []
+  const echt = useLiveQuery(echterVerbrauch, [])
+  const [checkinWeg, setCheckinWeg] = useState(false)
   const [installHinweis, setInstallHinweis] = useState(
     () => !matchMedia('(display-mode: standalone)').matches
       && !(navigator as Navigator & { standalone?: boolean }).standalone
@@ -57,7 +63,15 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   if (!ziel || !eintraege) return null
   const s = summe(eintraege)
   const istHeute = tag === datumKey()
-  const rest = Math.round(ziel.kcal_ziel - s.kcal)
+  // Wochen-Budget: was an den Vortagen (Mo bis gestern) übrig blieb oder zu viel war, verteilt sich auf die restlichen Tage
+  const tagNr = Math.round((new Date(tag).getTime() - new Date(woStart).getTime()) / 864e5) // Mo = 0
+  const wocheGegessen = summe(wocheVorher).kcal
+  const wochenZiel = ziel.kcal_ziel * 7
+  const tagZiel = ziel.wochen_budget
+    ? Math.round(Math.min(ziel.kcal_ziel * 1.3, Math.max(ziel.kcal_ziel * 0.7, (wochenZiel - wocheGegessen) / (7 - tagNr))) / 10) * 10
+    : ziel.kcal_ziel
+  const rest = Math.round(tagZiel - s.kcal)
+  const neueZiele = istHeuteCheck(tag) && !checkinWeg ? checkinFaellig(ziel, echt) : undefined
   const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
   const wasserMl = wasser?.ml ?? 0
   const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
@@ -68,10 +82,10 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   let tipp: { text: string; warn?: boolean } | undefined
   if (!istHeute) {
     tipp = eintraege.length
-      ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(ziel.kcal_ziel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
+      ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(tagZiel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
       : { text: 'An diesem Tag ist nichts eingetragen. Über das + bei einer Mahlzeit kannst du nachtragen.' }
   } else if (!eintraege.length) {
-    tipp = { text: `Dein Ziel heute: ${fmt(ziel.kcal_ziel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten grün = Essen, blau = Trinken.` }
+    tipp = { text: `Dein Ziel heute: ${fmt(tagZiel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten grün = Essen, blau = Trinken.` }
   } else if (rest < 0) {
     tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Drama – über die Woche zählt der Schnitt.`, warn: true }
   } else if (eiweissRest > 25) {
@@ -114,6 +128,24 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         </div>
       )}
 
+      {neueZiele && echt && (
+        <div className="karte checkin">
+          <h2 style={{ marginBottom: 4 }}>Wochen-Check-in</h2>
+          <div className="klein">
+            Laut deinem Gewichtstrend und Essen verbrauchst du ca. <b>{fmt(echt.kcal)} kcal</b> am Tag.
+            Neues Tagesziel: <b>{fmt(neueZiele.kcal_ziel)} kcal</b> statt {fmt(ziel.kcal_ziel)}.
+          </div>
+          <div className="knoepfe">
+            <button onClick={async () => {
+              await db.einstellungen.put({ ...ziel, ...neueZiele, ziele_auto: false })
+              checkinErledigt(); setCheckinWeg(true)
+              toast(`Neues Ziel: ${fmt(neueZiele.kcal_ziel)} kcal`)
+            }}>Übernehmen</button>
+            <button className="sekundaer" onClick={() => { checkinErledigt(); setCheckinWeg(true) }}>Später</button>
+          </div>
+        </div>
+      )}
+
       {tipp && (
         <div className={tipp.warn ? 'tipp warn' : 'tipp'}>
           <Icon name={tipp.warn ? 'info' : 'funken'} size={20} />
@@ -127,10 +159,10 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             <div className="klein">Gegessen</div>
             <div className="kpi-wert">{fmt(s.kcal)}</div>
           </div>
-          <Ring gegessen={s.kcal} ziel={ziel.kcal_ziel} />
+          <Ring gegessen={s.kcal} ziel={tagZiel} />
           <div className="bilanz-seite">
             <div className="klein">Ziel</div>
-            <div className="kpi-wert">{fmt(ziel.kcal_ziel)}</div>
+            <div className="kpi-wert">{fmt(tagZiel)}</div>
           </div>
         </div>
         <div className="makros">
@@ -138,6 +170,12 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           <Makro label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={ziel.kohlenhydrate_ziel_g} farbe="var(--kh)" />
           <Makro label="Fett" wert={s.fett_g} ziel={ziel.fett_ziel_g} farbe="var(--fett)" />
         </div>
+        {ziel.wochen_budget && (
+          <div className="woche-zeile">
+            <span>Woche: <b>{fmt(wocheGegessen + s.kcal)}</b> von {fmt(wochenZiel)} kcal</span>
+            <span>{tagZiel > ziel.kcal_ziel ? `+${fmt(tagZiel - ziel.kcal_ziel)} heute extra` : tagZiel < ziel.kcal_ziel ? `${fmt(tagZiel - ziel.kcal_ziel)} zum Ausgleich` : 'genau im Plan'}</span>
+          </div>
+        )}
       </div>
 
       <div className="karte">

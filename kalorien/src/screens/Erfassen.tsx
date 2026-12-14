@@ -17,6 +17,7 @@ import Pruefen, { type Entwurf } from './Pruefen'
 import { useBlobUrl } from './FotoBild'
 import MengenBlatt from './MengenBlatt'
 import EigenesBlatt from './EigenesBlatt'
+import RezeptBlatt from './RezeptBlatt'
 import Icon from '../ui/Icon'
 import { fmt, tagTitel, zuDatum } from '../ui/format'
 import { toast } from '../ui/toast'
@@ -54,6 +55,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
   const [auswahl, setAuswahl] = useState<{ lm: Lebensmittel; quelle: Quelle; index?: number }>()
   const [eigenesOffen, setEigenesOffen] = useState<string>() // Name zum Vorbelegen
   const [schnellOffen, setSchnellOffen] = useState(false)
+  const [rezeptOffen, setRezeptOffen] = useState(false)
   const [entwurf, setEntwurf] = useState<Entwurf>()
   const [laedt, setLaedt] = useState(false)
   const [fehler, setFehler] = useState<string>()
@@ -440,9 +442,10 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
               {eigeneLm.length ? (
                 <div className="ergebnisse">{eigeneLm.map((lm) => zeile(lm, 'manuell'))}</div>
               ) : (
-                <div className="leer">Hier landen Lebensmittel, die du selbst anlegst – z. B. dein Müsli mit den Werten von der Packung.</div>
+                <div className="leer">Hier landen deine Rezepte und Lebensmittel, die du selbst anlegst – z. B. Omas Lasagne oder dein Müsli.</div>
               )}
-              <button className="sekundaer voll" onClick={() => setEigenesOffen('')}><Icon name="plus" size={18} /> Eigenes Lebensmittel anlegen</button>
+              <button className="sekundaer voll" onClick={() => setRezeptOffen(true)}><Icon name="stift" size={18} /> Rezept aus Zutaten anlegen</button>
+              <button className="geist voll" onClick={() => setEigenesOffen('')}><Icon name="plus" size={18} /> Eigenes Lebensmittel (Packungswerte)</button>
             </>
           )}
         </div>
@@ -582,6 +585,13 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
           name={eigenesOffen}
           zu={() => setEigenesOffen(undefined)}
           gespeichert={(lm) => { setEigenesOffen(undefined); setAuswahl({ lm, quelle: 'manuell' }) }}
+        />
+      )}
+      {rezeptOffen && (
+        <RezeptBlatt
+          index={index}
+          zu={() => setRezeptOffen(false)}
+          gespeichert={(lm) => { setRezeptOffen(false); setAuswahl({ lm, quelle: 'manuell' }) }}
         />
       )}
       {schnellOffen && (

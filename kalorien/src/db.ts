@@ -92,6 +92,8 @@ export interface Einstellungen {
   fett_ziel_g: number
   wasser_ziel_ml: number
   ziele_auto: boolean
+  /** Nicht gegessene kcal wandern in die restliche Woche */
+  wochen_budget: boolean
   // Profil
   profil_fertig: boolean
   geschlecht: Geschlecht
@@ -115,6 +117,7 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   fett_ziel_g: 75,
   wasser_ziel_ml: 2500,
   ziele_auto: true,
+  wochen_budget: false,
   profil_fertig: false,
   geschlecht: '',
   groesse_cm: 0,

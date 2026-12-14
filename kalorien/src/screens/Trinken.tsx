@@ -12,6 +12,7 @@ import type { Ansicht } from '../App'
 import MengenBlatt from './MengenBlatt'
 import ZahlFeld from '../ui/ZahlFeld'
 import AlkoholZeile from '../ui/AlkoholZeile'
+import { koffeinZucker } from '../erkennung/alkohol'
 import Icon from '../ui/Icon'
 import { fmt, tagTitel } from '../ui/format'
 import { toast } from '../ui/toast'
@@ -75,6 +76,7 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
   const getrunken = wasserMl + getraenkeMl
   const kcal = summe(getraenke.filter((e) => !e.gramm)).kcal
   const glaeser = Math.max(1, Math.round(einst.wasser_ziel_ml / 250))
+  const kz = getraenke.reduce((a, e) => { const x = koffeinZucker(e); return { mg: a.mg + x.mg, zucker: a.zucker + x.zucker } }, { mg: 0, zucker: 0 })
   const istHeute = tag === datumKey()
 
   async function wasserPlus(ml: number) {
@@ -192,6 +194,12 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
             <div className="wasser-glaeser" aria-hidden="true">
               {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / 250) ? 'voll' : ''} />)}
             </div>
+            {(kz.mg > 0 || kz.zucker > 0) && (
+              <div className="koffein-zeile">
+                <span className={kz.mg > 400 ? 'warn-text' : ''}>☕ Koffein <b>{fmt(kz.mg)} mg</b> von max. 400</span>
+                <span className={kz.zucker > 50 ? 'warn-text' : ''}>🍬 Zucker aus Getränken <b>{fmt(kz.zucker)} g</b>{kz.zucker > 50 ? ' (WHO-Grenze 50 g)' : ''}</span>
+              </div>
+            )}
             <div className="wasser-schnell">
               <button onClick={() => wasserPlus(250)}>+ 250<span>Glas Wasser</span></button>
               <button onClick={() => wasserPlus(330)}>+ 330<span>kleine Fl.</span></button>

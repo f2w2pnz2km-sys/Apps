@@ -5,7 +5,7 @@ import { AKTIVITAET, ZIELE, alter, berechneBedarf, mitBerechnetenZielen, profilV
 import Icon from '../ui/Icon'
 import { fmt, zuDatum } from '../ui/format'
 import ZahlFeld, { zahlLesen } from '../ui/ZahlFeld'
-import { echterVerbrauch } from '../auswertung'
+import { echterVerbrauch, gewichtTrend, zieleAusVerbrauch } from '../auswertung'
 import { profilLinkErstellen } from '../profilLink'
 import { toast } from '../ui/toast'
 
@@ -18,7 +18,8 @@ function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
   const t0 = zuDatum(werte[0].datum).getTime(), t1 = zuDatum(werte[werte.length - 1].datum).getTime()
   const x = (d: string) => L + ((zuDatum(d).getTime() - t0) / Math.max(1, t1 - t0)) * (B - L - R)
   const y = (v: number) => O + (H - O - U) * (1 - (v - min) / (max - min))
-  const pfad = werte.map((w, i) => `${i ? 'L' : 'M'}${x(w.datum).toFixed(1)},${y(w.kg).toFixed(1)}`).join('')
+  const trend = gewichtTrend(werte)
+  const pfad = trend.map((w, i) => `${i ? 'L' : 'M'}${x(w.datum).toFixed(1)},${y(w.trend).toFixed(1)}`).join('')
   const a = aktiv !== undefined ? werte[aktiv] : undefined
   const kurz = (d: string) => zuDatum(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
   return (
@@ -35,7 +36,7 @@ function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
         <path d={pfad} className="linie" />
         {werte.map((w, i) => (
           <g key={w.datum} onClick={() => setAktiv(aktiv === i ? undefined : i)}>
-            <circle cx={x(w.datum)} cy={y(w.kg)} r={aktiv === i ? 6 : 4} className="punkt" />
+            <circle cx={x(w.datum)} cy={y(w.kg)} r={aktiv === i ? 6 : 3.5} className={aktiv === i ? 'punkt' : 'punkt leise'} />
             <circle cx={x(w.datum)} cy={y(w.kg)} r={16} className="treffer" />
           </g>
         ))}
@@ -43,9 +44,10 @@ function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
       {a && (
         <div className="tooltip" role="status">
           <span>{zuDatum(a.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })}</span>
-          <b>{fmt(a.kg, 1)} kg</b>
+          <b>{fmt(a.kg, 1)} kg <span className="klein">Trend {fmt(trend[aktiv!].trend, 1)}</span></b>
         </div>
       )}
+      <p className="klein" style={{ marginBottom: 0 }}>Linie = Trend (geglättet), Punkte = einzelne Wiegungen. Der Trend zeigt, wohin es wirklich geht.</p>
     </>
   )
 }
@@ -226,14 +228,10 @@ export default function Ziele() {
               </p>
               {!e.ziele_auto ? null : (
                 <button className="sekundaer voll" onClick={() => {
-                  const delta = ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0
-                  const kcal = Math.max(b.grundumsatz, echt.kcal + delta)
-                  const fett = Math.round((kcal * 0.3) / 9)
                   setOk(false)
-                  setE({ ...e, ziele_auto: false, kcal_ziel: kcal, eiweiss_ziel_g: b.eiweiss_g, fett_ziel_g: fett,
-                    kohlenhydrate_ziel_g: Math.max(0, Math.round((kcal - b.eiweiss_g * 4 - fett * 9) / 4)), wasser_ziel_ml: b.wasser_ml })
-                  toast('Übernommen – unten noch „Speichern“ tippen')
-                }}>Als Tagesziel nehmen ({fmt(Math.max(b.grundumsatz, echt.kcal + (ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0)))} kcal)</button>
+                  setE({ ...e, ziele_auto: false, ...zieleAusVerbrauch(e, echt.kcal), wasser_ziel_ml: b.wasser_ml })
+                  toast('Übernommen – neues Tagesziel gespeichert')
+                }}>Als Tagesziel nehmen ({fmt(zieleAusVerbrauch(e, echt.kcal).kcal_ziel)} kcal)</button>
               )}
             </>
           ) : (
@@ -274,6 +272,13 @@ export default function Ziele() {
             ))}
           </div>
         )}
+        <label className="schalter-zeile">
+          <input type="checkbox" checked={!!e.wochen_budget} onChange={(x) => set('wochen_budget', x.target.checked)} />
+          <span>
+            <b>Wochen-Budget</b>
+            <span className="klein">Weniger gegessen? Der Rest wandert in die übrigen Tage der Woche (Mo–So). Zu viel? Die nächsten Tage werden etwas knapper.</span>
+          </span>
+        </label>
         <button className="gross" onClick={speichern}>
           {ok ? <><Icon name="check" size={20} /> Gespeichert</> : 'Speichern'}
         </button>
@@ -282,9 +287,11 @@ export default function Ziele() {
       <div className="karte">
         <div className="karte-kopf">
           <h2>Gewicht</h2>
-          {letzte && erste && letzte !== erste && (
-            <span className="klein">{letzte.kg - erste.kg > 0 ? '+' : '−'}{fmt(Math.abs(letzte.kg - erste.kg), 1)} kg seit {zuDatum(erste.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
-          )}
+          {letzte && erste && letzte !== erste && (() => {
+            const t = gewichtTrend(gewichte)
+            const d = t[t.length - 1].trend - t[0].trend
+            return <span className="klein">Trend {d > 0 ? '+' : '−'}{fmt(Math.abs(d), 1)} kg seit {zuDatum(erste.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
+          })()}
         </div>
         <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 12 }}>
           <div className="mit-einheit" style={{ flex: 1 }}>

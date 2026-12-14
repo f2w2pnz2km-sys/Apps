@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  db, datumKey, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, MAHLZEIT_TYPEN,
+  db, datumKey, eintraegeKopieren, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, MAHLZEIT_TYPEN,
   type Eintrag, type MahlzeitTyp, type Quelle, type Sicherheit,
 } from '../db'
 import { baueIndex, mitMenge, summieren, textErkennen, type Komponente } from '../erkennung/text'
 import { entwurfLoeschen } from '../claudeApp'
 import FotoBild, { useBlobUrl } from './FotoBild'
 import Icon from '../ui/Icon'
+import { toast } from '../ui/toast'
 
 export interface Entwurf {
   foto?: Blob
@@ -288,7 +289,14 @@ export default function Pruefen(props: Props) {
 
       <div className="aktionen">
         <button className="gross" onClick={speichern}>Speichern</button>
-        {!neu && <button className="gefahr" onClick={loeschen}>Löschen</button>}
+        {!neu && original && (
+          <button className="sekundaer" onClick={async () => {
+            await eintraegeKopieren([original], datumKey())
+            toast(`„${original.name}“ heute nochmal eingetragen`)
+            props.fertig()
+          }}><Icon name="plus" size={18} /> Heute nochmal essen</button>
+        )}
+        {!neu && <button className="gefahr" onClick={loeschen}><Icon name="muell" size={18} /> Löschen</button>}
       </div>
     </section>
   )

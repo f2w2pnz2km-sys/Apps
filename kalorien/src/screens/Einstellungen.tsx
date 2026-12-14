@@ -4,6 +4,8 @@ import { allesLoeschen, db, ladeEinstellungen, type Einstellungen } from '../db'
 import { modellLaden, modellWarSchonGeladen } from '../erkennung/foto'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
+import { icsErstellen } from '../erinnerung'
+import { toast } from '../ui/toast'
 
 function herunterladen(inhalt: BlobPart, typ: string, name: string) {
   const a = document.createElement('a')
@@ -84,6 +86,13 @@ export default function EinstellungenScreen() {
   const [meldung, setMeldung] = useState<string>()
   const [speicher, setSpeicher] = useState<{ belegt: number; dauerhaft: boolean }>()
   const dateiRef = useRef<HTMLInputElement>(null)
+  const [erinnerungen, setErinnerungen] = useState([
+    { an: true, titel: 'Frühstück eintragen', zeit: '09:00' },
+    { an: true, titel: 'Mittagessen eintragen', zeit: '13:30' },
+    { an: true, titel: 'Abendessen eintragen', zeit: '20:00' },
+    { an: false, titel: 'Wasser trinken', zeit: '16:00' },
+    { an: false, titel: 'Wiegen (morgens, nüchtern)', zeit: '07:00' },
+  ])
   const favs = useLiveQuery(() => db.favoriten.orderBy('anzahl').reverse().toArray(), []) ?? []
   const anzahl = useLiveQuery(async () => ({ eintraege: await db.eintraege.count(), fotos: await db.fotos.count() }), [])
 
@@ -107,6 +116,39 @@ export default function EinstellungenScreen() {
   return (
     <section>
       <h1>Mehr</h1>
+
+      <div className="karte">
+        <h2>Darstellung</h2>
+        <div className="segment" style={{ display: 'flex' }}>
+          {([['system', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']] as const).map(([w, t]) => (
+            <button key={w} style={{ flex: 1 }} className={e.design === w ? 'aktiv' : ''} onClick={async () => {
+              setE({ ...e, design: w })
+              await db.einstellungen.put({ ...(await ladeEinstellungen()), design: w })
+            }}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="karte">
+        <h2>Erinnerungen</h2>
+        <p className="klein" style={{ marginTop: 0 }}>
+          Web-Apps dürfen auf dem iPhone ohne Server keine Mitteilungen planen. Deshalb kommen die Erinnerungen in deinen Kalender:
+          Datei laden → öffnen → „Alle hinzufügen“. Täglich, mit Hinweis zur Uhrzeit.
+        </p>
+        {erinnerungen.map((r, i) => (
+          <label key={r.titel} className="erinnerung">
+            <input type="checkbox" checked={r.an} onChange={(x) => setErinnerungen(erinnerungen.map((y, j) => (j === i ? { ...y, an: x.target.checked } : y)))} />
+            <span>{r.titel}</span>
+            <input type="time" value={r.zeit} onChange={(x) => setErinnerungen(erinnerungen.map((y, j) => (j === i ? { ...y, zeit: x.target.value } : y)))} />
+          </label>
+        ))}
+        <button className="sekundaer voll" disabled={!erinnerungen.some((r) => r.an && r.zeit)} onClick={() => {
+          const ics = icsErstellen(erinnerungen.filter((r) => r.an && r.zeit), location.href.split('#')[0])
+          herunterladen(ics, 'text/calendar;charset=utf-8', 'snapkcal-erinnerungen.ics')
+          toast('Kalender-Datei geladen – öffnen und hinzufügen')
+        }}><Icon name="download" size={18} /> Zum Kalender hinzufügen</button>
+        <p className="klein" style={{ marginBottom: 0 }}>Wieder loswerden: im Kalender einen Termin öffnen → „Termin löschen“ → „Alle zukünftigen“.</p>
+      </div>
 
       <div className="karte">
         <div className="karte-kopf">

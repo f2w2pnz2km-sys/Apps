@@ -76,6 +76,8 @@ export interface Einstellungen {
   geburtsdatum: string // YYYY-MM-DD
   aktivitaet: number // PAL-Faktor
   ziel: Ziel
+  // Darstellung
+  design: 'system' | 'hell' | 'dunkel'
   // Optional: eigene API
   proxy_url: string
   proxy_token: string
@@ -96,6 +98,7 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   geburtsdatum: '',
   aktivitaet: 1.55,
   ziel: 'halten',
+  design: 'system',
   proxy_url: '',
   proxy_token: '',
 }
@@ -191,4 +194,20 @@ export function summe(eintraege: Eintrag[]) {
     }),
     { kcal: 0, eiweiss_g: 0, kohlenhydrate_g: 0, fett_g: 0 },
   )
+}
+
+/** Einträge auf einen anderen Tag kopieren („Wie gestern“, „Nochmal essen“).
+ *  Heute → jetzige Uhrzeit, sonst gleiche Uhrzeit wie das Original. Fotos werden nicht mitkopiert. */
+export async function eintraegeKopieren(liste: Eintrag[], zielTag: string) {
+  const heute = datumKey()
+  const neu = liste.map((e) => {
+    const alt = new Date(e.zeitpunkt)
+    const [y, m, d] = zielTag.split('-').map(Number)
+    const zp = zielTag === heute ? Date.now() : new Date(y, m - 1, d, alt.getHours(), alt.getMinutes()).getTime()
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { id, fotoId, ...rest } = e
+    return { ...rest, zeitpunkt: zp, datum: zielTag }
+  })
+  await db.eintraege.bulkAdd(neu)
+  return neu.length
 }

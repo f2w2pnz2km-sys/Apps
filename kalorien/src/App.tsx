@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import Heute from './screens/Heute'
 import Erfassen from './screens/Erfassen'
 import Statistik from './screens/Statistik'
@@ -6,7 +7,9 @@ import Ziele from './screens/Ziele'
 import EinstellungenScreen from './screens/Einstellungen'
 import Pruefen from './screens/Pruefen'
 import Icon from './ui/Icon'
-import { datumKey, type MahlzeitTyp } from './db'
+import { datumKey, ladeEinstellungen, type MahlzeitTyp } from './db'
+import { profilAusLink } from './profilLink'
+import { toast } from './ui/toast'
 
 export type Ansicht =
   | { screen: 'heute' }
@@ -26,6 +29,47 @@ const TABS: { screen: 'heute' | 'statistik' | 'ziele' | 'einstellungen'; titel: 
 export default function App() {
   const [ansicht, setAnsicht] = useState<Ansicht>({ screen: 'heute' })
   const [tag, setTag] = useState(datumKey())
+  const [meldung, setMeldung] = useState<string>()
+  const design = useLiveQuery(async () => (await ladeEinstellungen()).design)
+
+  // Hell / Dunkel / System
+  useEffect(() => {
+    const el = document.documentElement
+    if (design === 'hell' || design === 'dunkel') el.dataset.theme = design
+    else delete el.dataset.theme
+    const dunkel = design === 'dunkel' || (design !== 'hell' && matchMedia('(prefers-color-scheme: dark)').matches)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dunkel ? '#0a0d0c' : '#f2f4f3')
+  }, [design])
+
+  // Kurze Meldungen
+  useEffect(() => {
+    let t: number | undefined
+    const zeigen = (e: Event) => {
+      setMeldung((e as CustomEvent<string>).detail)
+      clearTimeout(t)
+      t = window.setTimeout(() => setMeldung(undefined), 2600)
+    }
+    window.addEventListener('snapkcal-toast', zeigen)
+    return () => window.removeEventListener('snapkcal-toast', zeigen)
+  }, [])
+
+  // Profil-Link (#profil=…) übernehmen
+  useEffect(() => {
+    profilAusLink().then((ok) => ok && toast('Profil übernommen – Ziele sind berechnet'))
+  }, [])
+
+  // Neuer Tag, während die App offen war (z. B. über Nacht): stand „heute“ offen → auf den neuen Tag springen
+  useEffect(() => {
+    let zuletzt = datumKey()
+    const sichtbar = () => {
+      if (document.visibilityState !== 'visible') return
+      const jetzt = datumKey()
+      if (jetzt !== zuletzt) setTag((t) => (t === zuletzt ? jetzt : t))
+      zuletzt = jetzt
+    }
+    document.addEventListener('visibilitychange', sichtbar)
+    return () => document.removeEventListener('visibilitychange', sichtbar)
+  }, [])
   const geh = (a: Ansicht) => {
     setAnsicht(a)
     window.scrollTo(0, 0)
@@ -70,6 +114,7 @@ export default function App() {
         {tab(TABS[2])}
         {tab(TABS[3])}
       </nav>
+      {meldung && <div className="toast" role="status">{meldung}</div>}
     </div>
   )
 }

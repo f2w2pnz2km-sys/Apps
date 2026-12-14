@@ -5,6 +5,9 @@ import { AKTIVITAET, ZIELE, alter, berechneBedarf, mitBerechnetenZielen, profilV
 import Icon from '../ui/Icon'
 import { fmt, zuDatum } from '../ui/format'
 import ZahlFeld, { zahlLesen } from '../ui/ZahlFeld'
+import { echterVerbrauch } from '../auswertung'
+import { profilLinkErstellen } from '../profilLink'
+import { toast } from '../ui/toast'
 
 function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
   const [aktiv, setAktiv] = useState<number>()
@@ -50,6 +53,7 @@ function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
 export default function Ziele() {
   const gespeichert = useLiveQuery(ladeEinstellungen)
   const gewichte = useLiveQuery(() => db.gewicht.orderBy('datum').toArray())
+  const echt = useLiveQuery(echterVerbrauch, [])
   const [e, setE] = useState<Einstellungen>()
   const [neuKg, setNeuKg] = useState('')
   const [ok, setOk] = useState(false)
@@ -149,7 +153,14 @@ export default function Ziele() {
 
       {b ? (
         <div className="karte">
-          <h2>Dein Bedarf</h2>
+          <div className="karte-kopf">
+            <h2>Dein Bedarf</h2>
+            <button className="sekundaer klein-btn" onClick={async () => {
+              const link = profilLinkErstellen(e)
+              try { await navigator.clipboard.writeText(link); toast('Profil-Link kopiert (z. B. für ein neues Handy)') }
+              catch { prompt('Profil-Link', link) }
+            }}>Link kopieren</button>
+          </div>
           <div className="bedarf-gross">
             <div className="kpi-label">Tagesziel</div>
             <div className="kpi-wert">{fmt(b.kcal)} <span className="klein">kcal</span></div>
@@ -175,6 +186,44 @@ export default function Ziele() {
         </div>
       ) : (
         <div className="tipp"><Icon name="info" size={20} /><span>Fülle Geschlecht, Größe, Gewicht und Geburtsdatum aus – dann wird dein Bedarf berechnet.</span></div>
+      )}
+
+      {b && (
+        <div className="karte">
+          <h2>Dein echter Verbrauch</h2>
+          {echt ? (
+            <>
+              <div className="bedarf-gross">
+                <div className="kpi-wert">{fmt(echt.kcal)} <span className="klein">kcal/Tag</span></div>
+                <div className="klein">
+                  {Math.abs(echt.kcal - b.gesamtumsatz) < 100 ? 'passt gut zur Formel' : echt.kcal > b.gesamtumsatz
+                    ? `${fmt(echt.kcal - b.gesamtumsatz)} kcal mehr als die Formel`
+                    : `${fmt(b.gesamtumsatz - echt.kcal)} kcal weniger als die Formel`}
+                </div>
+              </div>
+              <p className="klein">
+                Aus {echt.erfassteTage} erfassten Tagen (Ø {fmt(echt.schnittKcal)} kcal) und {echt.aenderungKg > 0 ? '+' : echt.aenderungKg < 0 ? '−' : '±'}{fmt(Math.abs(echt.aenderungKg), 1)} kg in {echt.tage} Tagen.
+                Grobe Schätzung – Wasser im Körper schwankt. Je mehr Tage, desto genauer.
+              </p>
+              {!e.ziele_auto ? null : (
+                <button className="sekundaer voll" onClick={() => {
+                  const delta = ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0
+                  const kcal = Math.max(b.grundumsatz, echt.kcal + delta)
+                  const fett = Math.round((kcal * 0.3) / 9)
+                  setOk(false)
+                  setE({ ...e, ziele_auto: false, kcal_ziel: kcal, eiweiss_ziel_g: b.eiweiss_g, fett_ziel_g: fett,
+                    kohlenhydrate_ziel_g: Math.max(0, Math.round((kcal - b.eiweiss_g * 4 - fett * 9) / 4)), wasser_ziel_ml: b.wasser_ml })
+                  toast('Übernommen – unten noch „Speichern“ tippen')
+                }}>Als Tagesziel nehmen ({fmt(Math.max(b.grundumsatz, echt.kcal + (ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0)))} kcal)</button>
+              )}
+            </>
+          ) : (
+            <p className="klein" style={{ margin: 0 }}>
+              Die Formel ist nur ein Startwert. Wiege dich 1–2× pro Woche (morgens, nach dem Klo) und trag dein Essen ein.
+              Nach etwa 2 Wochen rechnet die App hier aus, was du wirklich verbrauchst.
+            </p>
+          )}
+        </div>
       )}
 
       <div className="karte">

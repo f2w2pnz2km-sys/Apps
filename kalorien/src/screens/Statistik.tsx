@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, datumKey, ladeEinstellungen, summe } from '../db'
 import Icon from '../ui/Icon'
+import { topLebensmittel } from '../auswertung'
 import { fmt, kalenderwoche, tagVerschieben, zuDatum } from '../ui/format'
 
 type Zeitraum = 7 | 30
@@ -183,6 +184,30 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
           <div className="leer">Noch keine Einträge in diesem Zeitraum.</div>
         )}
       </div>
+
+      {eintraege.length > 0 && (() => {
+        const top = topLebensmittel(eintraege)
+        const max = top[0]?.kcal || 1
+        const gesamt = eintraege.reduce((x, e) => x + e.kcal, 0) || 1
+        return (
+          <div className="karte">
+            <div className="karte-kopf">
+              <h2>Größte Kalorienquellen</h2>
+              <span className="klein">Anteil am Zeitraum</span>
+            </div>
+            {top.map((t, i) => (
+              <div key={t.name} className="top-zeile">
+                <span className="rang">{i + 1}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="eintrag-name">{t.name}</div>
+                  <div className="top-balken" style={{ width: `${(t.kcal / max) * 100}%` }} />
+                </div>
+                <span className="zeile-wert">{fmt(t.kcal)} <span className="klein">kcal · {t.mal}× · {Math.round((t.kcal / gesamt) * 100)} %</span></span>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
 
       <div className="karte">
         <h2>Alle Tage</h2>

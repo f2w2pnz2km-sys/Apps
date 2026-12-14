@@ -1,5 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, datumKey, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
+import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
+import { serie } from '../auswertung'
+import { toast } from '../ui/toast'
+import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
 import Icon from '../ui/Icon'
@@ -42,6 +45,13 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const eintraege = useLiveQuery(() => db.eintraege.where('datum').equals(tag).sortBy('zeitpunkt'), [tag])
   const ziel = useLiveQuery(ladeEinstellungen)
   const wasser = useLiveQuery(() => db.wasser.get(tag), [tag])
+  const vortag = useLiveQuery(() => db.eintraege.where('datum').equals(tagVerschieben(tag, -1)).sortBy('zeitpunkt'), [tag]) ?? []
+  const folge = useLiveQuery(serie, []) ?? 0
+  const [installHinweis, setInstallHinweis] = useState(
+    () => !matchMedia('(display-mode: standalone)').matches
+      && !(navigator as Navigator & { standalone?: boolean }).standalone
+      && localStorage.getItem('snapkcal-install-weg') !== '1',
+  )
   if (!ziel || !eintraege) return null
   const s = summe(eintraege)
   const istHeute = tag === datumKey()
@@ -73,7 +83,22 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         <h1>{tagTitel(tag)}</h1>
         <button className="pfeil" aria-label="Nächster Tag" disabled={istHeute} onClick={() => setTag(tagVerschieben(tag, 1))}><Icon name="rechts" /></button>
       </header>
-      <p className="unterzeile" style={{ textAlign: 'center' }}>{tagUnterzeile(tag)}</p>
+      <div className="kopf-zeile">
+        <span className="unterzeile">{tagUnterzeile(tag)}</span>
+        {istHeute && folge >= 2 && (
+          <span className="serie" title="Tage in Folge mit Einträgen"><Icon name="flamme" size={14} />{folge} Tage in Folge</span>
+        )}
+      </div>
+
+      {installHinweis && (
+        <div className="karte profil-banner">
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Als App installieren</h2>
+            <div className="klein">In Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann startet SnapKcal wie eine echte App und deine Daten sind sicherer.</div>
+          </div>
+          <button className="geist" aria-label="Hinweis ausblenden" onClick={() => { localStorage.setItem('snapkcal-install-weg', '1'); setInstallHinweis(false) }}><Icon name="x" /></button>
+        </div>
+      )}
 
       {!ziel.profil_fertig && (
         <div className="karte profil-banner">
@@ -134,6 +159,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         const liste = eintraege.filter((e) => e.typ === typ)
         if (typ === 'Getränk' && !liste.length) return null
         const k = Math.round(summe(liste).kcal)
+        const gesternListe = vortag.filter((e) => e.typ === typ)
         return (
           <div key={typ} className="karte mahlzeit">
             <div className="mahlzeit-kopf">
@@ -143,6 +169,14 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
               </div>
               <button aria-label={`${typ} hinzufügen`} onClick={() => geh({ screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
             </div>
+            {!liste.length && gesternListe.length > 0 && (
+              <button className="wie-gestern" onClick={async () => {
+                const n = await eintraegeKopieren(gesternListe, tag)
+                toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} vom Vortag übernommen`)
+              }}>
+                <Icon name="plus" size={16} /> Wie am Vortag: {gesternListe.map((e) => e.name).join(', ').slice(0, 40)} · {fmt(summe(gesternListe).kcal)} kcal
+              </button>
+            )}
             {liste.length > 0 && (
               <div className="eintraege">
                 {liste.map((e) => (

@@ -6,6 +6,7 @@ import { toast } from '../ui/toast'
 import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
+import AlkoholZeile from '../ui/AlkoholZeile'
 import Icon from '../ui/Icon'
 import { fmt, tagVerschieben, tagTitel, tagUnterzeile } from '../ui/format'
 
@@ -59,6 +60,8 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const rest = Math.round(ziel.kcal_ziel - s.kcal)
   const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
   const wasserMl = wasser?.ml ?? 0
+  const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
+  const getrunken = wasserMl + getraenkeMl
   const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / 250))
 
   // Ein Satz, der sagt, was als Nächstes zählt
@@ -68,7 +71,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
       ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(ziel.kcal_ziel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
       : { text: 'An diesem Tag ist nichts eingetragen. Über das + bei einer Mahlzeit kannst du nachtragen.' }
   } else if (!eintraege.length) {
-    tipp = { text: `Dein Ziel heute: ${fmt(ziel.kcal_ziel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Tipp unten auf die Kamera.` }
+    tipp = { text: `Dein Ziel heute: ${fmt(ziel.kcal_ziel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten grün = Essen, blau = Trinken.` }
   } else if (rest < 0) {
     tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Drama – über die Woche zählt der Schnitt.`, warn: true }
   } else if (eiweissRest > 25) {
@@ -142,8 +145,8 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           <div className="wasser-info">
             <div className="wasser-icon"><Icon name="wasser" /></div>
             <div>
-              <div className="wasser-zahl">{fmt(wasserMl / 1000, 2)} l</div>
-              <div className="klein">von {fmt(ziel.wasser_ziel_ml / 1000, 1)} l Wasser</div>
+              <div className="wasser-zahl">{fmt(getrunken / 1000, 2)} l <span className="klein">von {fmt(ziel.wasser_ziel_ml / 1000, 1)} l</span></div>
+              <div className="klein">{getraenkeMl ? `Wasser ${fmt(wasserMl / 1000, 2)} l · Getränke ${fmt(getraenkeMl / 1000, 2)} l` : 'getrunken'}</div>
             </div>
           </div>
           <div className="wasser-knoepfe">
@@ -152,7 +155,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           </div>
         </div>
         <div className="wasser-glaeser" aria-hidden="true">
-          {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(wasserMl / 250) ? 'voll' : ''} />)}
+          {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / 250) ? 'voll' : ''} />)}
         </div>
         <button className="getraenk-link" onClick={() => geh({ screen: 'trinken' })}>
           <Icon name="glas" size={18} /> Anderes Getränk eintragen
@@ -201,6 +204,8 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           </div>
         )
       })}
+
+      <AlkoholZeile tag={tag} />
     </section>
   )
 }

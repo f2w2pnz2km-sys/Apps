@@ -113,10 +113,10 @@ export default function App() {
         {tab(TABS[1])}
         <div className="mitte">
           <button className="kamera" aria-label="Essen erfassen" onClick={() => geh({ screen: 'erfassen' })}>
-            <Icon name="kamera" size={28} />
+            <Icon name="essen" size={28} />
           </button>
           <button className={ansicht.screen === 'trinken' ? 'trinken aktiv' : 'trinken'} aria-label="Getränk eintragen" onClick={() => geh({ screen: 'trinken' })}>
-            <Icon name="glas" size={24} />
+            <Icon name="glas" size={28} />
           </button>
         </div>
         {tab(TABS[2])}

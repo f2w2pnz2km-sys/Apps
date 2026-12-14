@@ -60,6 +60,8 @@ export interface GespeicherterEntwurf {
   ml: number
   foto?: string // dataURL
   wartetAufClaude: boolean
+  /** gespeichert um (ms) – alte Entwürfe verfallen */
+  zeit?: number
 }
 
 export async function entwurfSpeichern(e: Omit<GespeicherterEntwurf, 'foto'> & { foto?: Blob }) {
@@ -72,9 +74,9 @@ export async function entwurfSpeichern(e: Omit<GespeicherterEntwurf, 'foto'> & {
     })
   }
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...e, foto }))
+    localStorage.setItem(KEY, JSON.stringify({ ...e, foto, zeit: Date.now() }))
   } catch {
-    localStorage.setItem(KEY, JSON.stringify({ ...e, foto: undefined }))
+    localStorage.setItem(KEY, JSON.stringify({ ...e, foto: undefined, zeit: Date.now() }))
   }
 }
 
@@ -82,6 +84,11 @@ export async function entwurfLaden(): Promise<(Omit<GespeicherterEntwurf, 'foto'
   const roh = localStorage.getItem(KEY)
   if (!roh) return
   const e = JSON.parse(roh) as GespeicherterEntwurf
+  // Nur kurz nach dem Wechsel zur Claude-App wiederherstellen – sonst hängt das Foto ewig in der Erfassung
+  if (!e.wartetAufClaude || !e.zeit || Date.now() - e.zeit > 30 * 60 * 1000) {
+    localStorage.removeItem(KEY)
+    return
+  }
   const foto = e.foto ? await (await fetch(e.foto)).blob() : undefined
   return { ...e, foto }
 }

@@ -12,7 +12,7 @@ import { downloadAbo, downloadStand, fotoErkennen, modellHerunterladen, modellWa
 import { barcodeAusFoto, produktLaden, produkteSuchen } from '../erkennung/barcode'
 import { suchen } from '../erkennung/suche'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
-import { antwortLesen, claudePrompt, entwurfLaden, entwurfSpeichern } from '../claudeApp'
+import { antwortLesen, claudePrompt, entwurfLaden, entwurfLoeschen, entwurfSpeichern } from '../claudeApp'
 import Pruefen, { type Entwurf } from './Pruefen'
 import { useBlobUrl } from './FotoBild'
 import MengenBlatt from './MengenBlatt'
@@ -63,6 +63,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
   const vorschau = useBlobUrl(foto)
   const [treffer, setTreffer] = useState<FotoTreffer[]>()
   const [fotoStatus, setFotoStatus] = useState<string>()
+  const [fotoBenutzt, setFotoBenutzt] = useState(false) // Vorschlag übernommen → Foto-Karte klein
   const fotoLauf = useRef(0)
   const dl = useSyncExternalStore(downloadAbo, downloadStand)
   const modellDa = dl.phase === 'bereit' || modellWarSchonGeladen()
@@ -118,6 +119,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
   // ── Korb ───────────────────────────────────────────────────────
   const inKorb = (teile: KorbTeil[]) => {
     setKorb((k) => [...k, ...teile])
+    if (foto) setFotoBenutzt(true)
     toast(teile.length === 1 ? `${ohneKlammer(teile[0].k.name)} hinzugefügt` : `${teile.length} Teile hinzugefügt`)
   }
   const korbSumme = summieren(korb.map((t) => t.k))
@@ -165,6 +167,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
     try {
       const klein = await verkleinern(f)
       setFoto(klein)
+      setFotoBenutzt(false)
       setTreffer(undefined)
       setFotoStatus(undefined)
       if (modellWarSchonGeladen() || downloadStand().phase === 'bereit') erkenneFoto(klein)
@@ -175,6 +178,8 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
 
   function fotoWeg() {
     fotoLauf.current++
+    entwurfLoeschen()
+    setFotoBenutzt(false)
     setFoto(undefined)
     setTreffer(undefined)
     setFotoStatus(undefined)
@@ -348,7 +353,15 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
       )}
 
       {/* Foto + Erkennung */}
-      {vorschau && (
+      {vorschau && fotoBenutzt && (
+        <div className="foto-mini">
+          <img src={vorschau} alt="Dein Foto" />
+          <span className="klein">Foto wird mit gespeichert</span>
+          <button className="geist" onClick={() => setFotoBenutzt(false)}>Vorschläge</button>
+          <button className="geist rund" aria-label="Foto entfernen" onClick={fotoWeg}><Icon name="x" size={18} /></button>
+        </div>
+      )}
+      {vorschau && !fotoBenutzt && (
         <div className="karte">
           <div className="foto-kopf">
             <img src={vorschau} className="foto-klein" alt="Dein Foto" />

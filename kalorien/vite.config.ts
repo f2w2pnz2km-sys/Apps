@@ -2,9 +2,9 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// Wird unter https://<user>.github.io/apps/kalorien/ ausgeliefert
+// Wird unter https://<user>.github.io/Apps/kalorien/ ausgeliefert
 export default defineConfig({
-  base: '/apps/kalorien/',
+  base: '/Apps/kalorien/',
   plugins: [
     react(),
     VitePWA({

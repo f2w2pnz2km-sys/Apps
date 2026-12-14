@@ -5,7 +5,7 @@
 Ernährungstagebuch als PWA: Foto machen, kurz beschreiben, KI schätzt kcal und Makros, du prüfst und speicherst.
 Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 
-- Live: https://f2w2pnz2km-sys.github.io/Apps/kalorien/
+- Live: https://f2w2pnz2km-sys.github.io/Apps/kalorien/ (großes A!)
 - Lokal starten: `cd kalorien && npm install && npm run dev`
 
 ### Stand (MVP, Roadmap-Schritte 1–3)

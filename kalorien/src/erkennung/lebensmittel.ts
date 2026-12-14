@@ -29,6 +29,7 @@ export interface Lebensmittel {
 import { GRUND } from './daten/grund'
 import { GERICHTE } from './daten/gerichte'
 import { SNACKS } from './daten/snacks'
+import { MEHR } from './daten/mehr'
 
 type Zeile = [
   id: string, name: string, syn: string, clip: string,
@@ -92,7 +93,7 @@ const ZEILEN: Zeile[] = [
   ['wurst', 'Aufschnitt', 'wurstaufschnitt|lyoner|fleischwurst|mortadella|wurstscheibe', 'cold cuts', 280, 13, 1, 25, 30, 15],
   ['leberkaese', 'Leberkäse', 'fleischkäse|leberkäs', 'leberkaese meatloaf slice', 290, 12, 1, 27, 100, 100],
   ['leberkaesebroetchen', 'Leberkäsebrötchen', 'leberkäsesemmel|leberkässemmel|fleischkäsebrötchen|leberkäsweckle', 'a bread roll with leberkaese', 280, 11, 22, 16, 155, 155, { enthaelt: ['broetchen', 'leberkaese', 'senf'] }],
-  ['bratwurst', 'Bratwurst', 'rostbratwurst|grillwurst|thüringer', 'a grilled bratwurst sausage', 300, 13, 1, 27, 100, 100],
+  ['bratwurst', 'Bratwurst', 'grillwurst|bratwürstchen', 'a grilled bratwurst sausage', 300, 13, 1, 27, 100, 100],
   ['wiener', 'Wiener Würstchen', 'wiener|würstchen|frankfurter|bockwurst|wienerle', 'frankfurter sausages', 270, 13, 1, 24, 100, 50],
   ['currywurst', 'Currywurst', 'curry wurst', 'currywurst sausage with curry ketchup', 230, 9, 9, 17, 200, 200, { enthaelt: ['ketchup', 'sauce'] }],
   ['haehnchenbrust', 'Hähnchenbrust', 'hähnchen|hühnchen|huhn|chicken|hühnerbrust|hähnchenfilet|putenbrust|pute|putenfleisch', 'grilled chicken breast', 160, 30, 0, 4, 150],
@@ -318,6 +319,7 @@ export const LEBENSMITTEL: Lebensmittel[] = [
   ...datenLesen(GRUND),
   ...datenLesen(GERICHTE),
   ...datenLesen(SNACKS),
+  ...datenLesen(MEHR),
 ].map((l) => {
   const p = BASIS_PORTIONEN[l.id]
   if (!p || l.portionen) return l

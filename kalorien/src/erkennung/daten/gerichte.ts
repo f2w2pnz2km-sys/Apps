@@ -167,11 +167,11 @@ mc-chicken;McChicken;mcchicken|mc chicken;;240;10;24;11;170;170;;
 mc-royal;Royal TS / Quarter Pounder;royal ts|royal käse|quarter pounder;;250;15;17;13;220;220;;
 mcnuggets;McNuggets;mcnuggets 6er|mcnuggets 9er|chicken mcnuggets 20er;;250;15;15;15;100;16;;6er=100/9er=150/20er=330
 mc-pommes;McDonald's Pommes;mc pommes|pommes mittel|pommes groß mcdonalds;;315;3.5;40;15;110;;;klein=80/mittel=110/groß=150
-mcflurry;McFlurry;mc flurry|mcsundae|sundae;mcflurry ice cream;190;4;28;7;200;;;
+mcflurry;McFlurry;mc flurry;mcflurry ice cream;190;4;28;7;200;;;
 mcmuffin;McMuffin;egg mcmuffin|sausage mcmuffin|bacon mcmuffin;;230;14;20;10;135;135;;
 whopper;Whopper;whopper burger;whopper burger;230;10;18;13;290;290;;
 bk-long-chicken;Long Chicken;long chicken;;260;10;24;14;220;220;;
-bk-king-pommes;Burger-King-Pommes;king pommes|bk pommes;;300;3.5;38;14;120;;;
+bk-king-pommes;Burger-King-Pommes;king pommes|bk pommes;;300;3.5;38;14;120;;;klein=80/mittel=120/groß=160
 kfc-chicken;KFC Hähnchen;kfc|hot wings kfc|original recipe|bucket;kfc fried chicken pieces;260;19;10;16;200;100;;
 kfc-zinger;Zinger Burger;zinger;;240;12;23;11;220;220;;
 subway-sandwich;Subway Sub (15 cm);subway|sub|sandwich 15 cm|subway 30 cm;subway sandwich;190;11;27;4;220;220;;15 cm=220/30 cm=440

@@ -156,7 +156,7 @@ putenwurst;Geflügelwurst;geflügelaufschnitt|putensalami|hähnchenbrust aufschn
 rohschinken;Rohschinken;serrano|parma|prosciutto|schwarzwälder schinken|katenschinken;prosciutto slices;250;26;0;16;30;10;;
 weisswurst;Weißwurst;weißwürste;bavarian white sausages;270;11;0;25;80;80;;Paar=160
 krakauer;Krakauer;cabanossi|knacker|mettenden|landjäger;;310;16;1;27;100;100;;
-wiener-gegrillt;Grillwurst;grillwürstchen|nürnberger|nürnberger rostbratwurst;grilled sausages;310;14;1;28;100;25;;
+wiener-gegrillt;Grillwurst;grillwürstchen;grilled sausages;310;14;1;28;100;25;;
 cevapcici;Cevapcici;cevapi|köfte|kofte|adana;cevapcici grilled minced meat;240;17;3;18;200;35;;
 sucuk;Sucuk;knoblauchwurst;sucuk sausage;400;20;2;35;50;;;
 corned-beef;Corned Beef;;;160;22;0;8;50;;;

@@ -360,7 +360,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
           </div>
           {!treffer && !fotoStatus && (
             <button className="sekundaer voll" onClick={() => erkenneFoto(foto!)}>
-              <Icon name="funken" size={18} /> Foto erkennen{modellWarSchonGeladen() ? '' : ' (1. Mal ca. 150 MB, WLAN)'}
+              <Icon name="funken" size={18} /> Foto erkennen{modellWarSchonGeladen() ? '' : ' (lädt einmalig ca. 115 MB – oder vorher in Einstellungen)'}
             </button>
           )}
           {treffer && (

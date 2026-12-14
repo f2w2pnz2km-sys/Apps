@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { allesLoeschen, db, ladeEinstellungen, type Einstellungen } from '../db'
-import { modellLaden, modellWarSchonGeladen } from '../erkennung/foto'
+import FotoDownload from './FotoDownload'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
 import { icsErstellen } from '../erinnerung'
@@ -84,7 +84,6 @@ async function sicherungEinlesen(datei: File) {
 export default function EinstellungenScreen() {
   const [e, setE] = useState<Einstellungen>()
   const [gespeichert, setGespeichert] = useState(false)
-  const [fotoStatus, setFotoStatus] = useState(modellWarSchonGeladen() ? 'Bereit, offline verfügbar' : 'Noch nicht geladen')
   const [meldung, setMeldung] = useState<string>()
   const [speicher, setSpeicher] = useState<{ belegt: number; dauerhaft: boolean }>()
   const dateiRef = useRef<HTMLInputElement>(null)
@@ -153,23 +152,7 @@ export default function EinstellungenScreen() {
         <p className="klein" style={{ marginBottom: 0 }}>Wieder loswerden: im Kalender einen Termin öffnen → „Termin löschen“ → „Alle zukünftigen“.</p>
       </div>
 
-      <div className="karte">
-        <div className="karte-kopf">
-          <h2>Foto-Erkennung</h2>
-          {modellWarSchonGeladen() && <span className="chip statisch"><Icon name="check" size={14} /> bereit</span>}
-        </div>
-        <p className="klein" style={{ marginTop: 0 }}>
-          Läuft komplett auf deinem Handy: kostenlos, ohne Konto, ohne Internet nach dem ersten Laden.
-          Das Modell wird einmal geladen (ca. 150 MB, am besten im WLAN).
-        </p>
-        <p className="klein"><b>Status:</b> {fotoStatus}</p>
-        <button className="sekundaer voll" onClick={() => {
-          setFotoStatus('Starte …')
-          modellLaden(({ phase, prozent }) => setFotoStatus(prozent !== undefined && prozent < 100 ? `${phase} … ${prozent} %` : phase))
-            .then(() => setFotoStatus('Bereit, offline verfügbar'))
-            .catch((err) => setFotoStatus(`Fehler: ${err instanceof Error ? err.message : err}`))
-        }}><Icon name="download" size={18} /> Jetzt laden / prüfen</button>
-      </div>
+      <FotoDownload />
 
       <details className="karte">
         <summary><h2 style={{ margin: 0 }}>Gelernte Lebensmittel ({favs.length})</h2></summary>

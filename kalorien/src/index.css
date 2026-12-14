@@ -383,3 +383,11 @@ body:has(.korb) .toast { bottom: calc(env(safe-area-inset-bottom) + 220px); }
 .blatt-summe { border-top: 1px solid var(--linie); margin-top: 12px; padding-top: 12px; margin-bottom: 8px; }
 .naehr-gitter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 4px; }
 .naehr-gitter .feld { margin-bottom: 0; }
+
+/* ── Download-Fortschritt ─────────────────────────────────────── */
+.download { background: var(--flaeche-2); border-radius: var(--radius-klein); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.download-zeile { display: flex; justify-content: space-between; gap: 8px; }
+.download-bahn { height: 10px; border-radius: 5px; background: var(--linie); overflow: hidden; }
+.download-fuell { height: 100%; border-radius: 5px; background: var(--akzent); transition: width .3s ease; }
+.download-fuell.unbestimmt { animation: pulsieren 1.2s ease-in-out infinite; }
+@keyframes pulsieren { 50% { opacity: .45; } }

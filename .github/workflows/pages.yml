@@ -24,11 +24,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: kalorien/package-lock.json
+      - name: Abhängigkeiten
+        working-directory: kalorien
+        run: npm ci
+      - name: Foto-Erkennung vorberechnen (Text-Vektoren)
+        # Fällt das aus, rechnet die App sie wie bisher auf dem Handy selbst
+        continue-on-error: true
+        working-directory: kalorien
+        run: npx -y tsx scripts/clip-text.ts
       - name: Kalorien-Tracker bauen
         working-directory: kalorien
-        run: |
-          npm ci
-          npm run build
+        run: npm run build
       - name: Seite zusammenstellen
         run: |
           mkdir -p site/kalorien

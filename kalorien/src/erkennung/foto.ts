@@ -1,8 +1,9 @@
 // Foto-Erkennung direkt auf dem Gerät (kein Server, keine Kosten).
 //
 // Verfahren: CLIP (Bild-Text-Modell von OpenAI, als ONNX für den Browser).
-// 1. Für jedes Lebensmittel der Datenbank wird einmalig ein Text-Vektor
-//    berechnet („a photo of french fries, a type of food.“) und gespeichert.
+// 1. Für jedes Lebensmittel gibt es einen Text-Vektor („a photo of french fries,
+//    a type of food.“). Die werden beim Build vorab berechnet (scripts/clip-text.ts);
+//    nur wenn das fehlt, rechnet das Handy sie einmalig selbst.
 // 2. Pro Foto wird nur der Bild-Vektor berechnet und mit allen
 //    Lebensmittel-Vektoren verglichen (Kosinus-Ähnlichkeit → Softmax).
 // 3. Ergebnis: die wahrscheinlichsten Lebensmittel mit Prozentwert.
@@ -12,10 +13,12 @@
 // kommt aus Text, Größenangabe oder typischer Portion.
 
 import { LEBENSMITTEL, type Lebensmittel } from './lebensmittel'
+import { MODELL, ausInt8, normiere, schluesselFuer, textVektorenRechnen, zuInt8 } from './clipBasis'
 
-const MODELL = 'Xenova/clip-vit-base-patch16'
-const VORLAGEN = ['a photo of {}, a type of food.', 'a close-up photo of {} on a plate.']
-const EMB_KEY = `snapkcal-clip-emb-v2-${MODELL}`
+const EMB_KEY = `snapkcal-clip-emb-v3-${MODELL}`
+const BEREIT_KEY = 'snapkcal-clip-bereit'
+const CACHE = 'transformers-cache' // derselbe Speicher, den die Bibliothek nutzt
+const HF = (datei: string) => `https://huggingface.co/${MODELL}/resolve/main/${datei}`
 
 export interface FotoTreffer {
   /** nur in einem Bildausschnitt gefunden (z. B. Beilage am Rand) */
@@ -36,12 +39,16 @@ interface Modell {
 }
 
 let laden: Promise<Modell> | undefined
+let tModul: Promise<Transformers> | undefined
+const labelsMitFoto = () => LEBENSMITTEL.filter((l) => l.clip)
 
-function normiere(v: Float32Array): Float32Array {
-  let s = 0
-  for (const x of v) s += x * x
-  const n = Math.sqrt(s) || 1
-  return v.map((x) => x / n)
+function bibliothek(): Promise<Transformers> {
+  tModul ??= import('@huggingface/transformers').then((t) => {
+    t.env.allowLocalModels = false
+    t.env.useBrowserCache = true
+    return t
+  })
+  return tModul
 }
 
 function fortschritt(status: LadeStatus | undefined, phase: string) {
@@ -50,66 +57,53 @@ function fortschritt(status: LadeStatus | undefined, phase: string) {
   }
 }
 
-async function textVektoren(t: Transformers, labels: Lebensmittel[], status?: LadeStatus): Promise<Float32Array[]> {
-  localStorage.removeItem('snapkcal-clip-emb-v1-' + MODELL) // altes, großes Format
-  const gespeichert = localStorage.getItem(EMB_KEY)
-  const schluessel = hash(labels.map((l) => l.id + ':' + l.clip).join('|'))
-  if (gespeichert) {
-    try {
-      const o = JSON.parse(gespeichert) as { schluessel: string; dim: number; daten: string }
-      if (o.schluessel === schluessel) {
-        // Int8 (Base64) → Float32, danach wieder normieren
-        const roh = Uint8Array.from(atob(o.daten), (c) => c.charCodeAt(0))
-        const i8 = new Int8Array(roh.buffer)
-        return labels.map((_, i) => normiere(Float32Array.from(i8.subarray(i * o.dim, (i + 1) * o.dim), (x) => x / 127)))
-      }
-    } catch {
-      /* neu berechnen */
-    }
-  }
-  status?.({ phase: 'Lade Text-Modell (einmalig)' })
-  const tokenizer = await t.AutoTokenizer.from_pretrained(MODELL)
-  const textModel = await t.CLIPTextModelWithProjection.from_pretrained(MODELL, {
-    dtype: 'q8',
-    device: 'wasm',
-    progress_callback: fortschritt(status, 'Lade Text-Modell (einmalig)'),
-  })
-  const emb: Float32Array[] = []
-  const schritt = 16
-  for (let i = 0; i < labels.length; i += schritt) {
-    status?.({ phase: 'Lerne Lebensmittel (einmalig)', prozent: Math.round((i / labels.length) * 100) })
-    const teil = labels.slice(i, i + schritt)
-    // Mittelwert über mehrere Satzvorlagen → robustere Vektoren
-    const summe = teil.map(() => new Float32Array(512))
-    for (const v of VORLAGEN) {
-      const eingabe = tokenizer(teil.map((l) => v.replace('{}', l.clip)), { padding: true, truncation: true })
-      const { text_embeds } = await textModel(eingabe)
-      const d = text_embeds.data as Float32Array
-      const dim = text_embeds.dims[1]
-      teil.forEach((_, j) => {
-        const e = normiere(d.slice(j * dim, (j + 1) * dim))
-        for (let k = 0; k < dim; k++) summe[j][k] += e[k]
-      })
-    }
-    summe.forEach((s) => emb.push(normiere(s)))
-  }
-  await textModel.dispose()
+function speichereLokal(schluessel: string, emb: Float32Array[]) {
   try {
-    // kompakt speichern: 8 Bit pro Wert (≈ 0,4 MB statt mehrerer MB)
-    const dim = emb[0]?.length ?? 512
-    const i8 = new Int8Array(emb.length * dim)
-    emb.forEach((e, i) => {
-      let m = 0
-      for (const x of e) m = Math.max(m, Math.abs(x))
-      e.forEach((x, k) => (i8[i * dim + k] = Math.round((x / (m || 1)) * 127)))
-    })
+    const u8 = new Uint8Array(zuInt8(emb).buffer)
     let bin = ''
-    const u8 = new Uint8Array(i8.buffer)
     for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000))
-    localStorage.setItem(EMB_KEY, JSON.stringify({ schluessel, dim, daten: btoa(bin) }))
+    localStorage.setItem(EMB_KEY, JSON.stringify({ schluessel, daten: btoa(bin) }))
   } catch {
     /* Speicher voll – dann beim nächsten Mal neu */
   }
+}
+
+/** Vorab beim Build berechnete Text-Vektoren (public/clip/) – passt der Schlüssel? */
+async function vorberechnet(labels: Lebensmittel[]): Promise<Float32Array[] | undefined> {
+  try {
+    const info = await (await fetch('./clip/text.json', { cache: 'no-cache' })).json() as { schluessel: string; n: number }
+    if (info.schluessel !== schluesselFuer(labels) || info.n !== labels.length) return undefined
+    const bin = await (await fetch('./clip/text.bin', { cache: 'no-cache' })).arrayBuffer()
+    return ausInt8(new Int8Array(bin), labels.length)
+  } catch {
+    return undefined
+  }
+}
+
+async function textVektoren(t: Transformers, labels: Lebensmittel[], status?: LadeStatus): Promise<Float32Array[]> {
+  for (const alt of ['snapkcal-clip-emb-v1-' + MODELL, 'snapkcal-clip-emb-v2-' + MODELL]) localStorage.removeItem(alt)
+  const schluessel = schluesselFuer(labels)
+  try {
+    const o = JSON.parse(localStorage.getItem(EMB_KEY) ?? 'null') as { schluessel: string; daten: string } | null
+    if (o?.schluessel === schluessel) return ausInt8(new Int8Array(Uint8Array.from(atob(o.daten), (c) => c.charCodeAt(0)).buffer), labels.length)
+  } catch {
+    /* neu holen */
+  }
+  const fertig = await vorberechnet(labels)
+  if (fertig) {
+    speichereLokal(schluessel, fertig)
+    return fertig
+  }
+  // Notlösung: auf dem Handy selbst rechnen (dauert, braucht das Text-Modell)
+  status?.({ phase: 'Lade Text-Modell (einmalig)' })
+  const tokenizer = await t.AutoTokenizer.from_pretrained(MODELL)
+  const textModel = await t.CLIPTextModelWithProjection.from_pretrained(MODELL, {
+    dtype: 'q8', device: 'wasm', progress_callback: fortschritt(status, 'Lade Text-Modell (einmalig)'),
+  })
+  const emb = await textVektorenRechnen(tokenizer as never, textModel as never, labels,
+    (a) => status?.({ phase: 'Lerne Lebensmittel (einmalig)', prozent: Math.round(a * 100) }))
+  await textModel.dispose()
+  speichereLokal(schluessel, emb)
   return emb
 }
 
@@ -117,21 +111,17 @@ export function modellLaden(status?: LadeStatus): Promise<Modell> {
   if (!laden) {
     laden = (async () => {
       status?.({ phase: 'Starte Bilderkennung' })
-      const t = await import('@huggingface/transformers')
-      t.env.allowLocalModels = false
-      t.env.useBrowserCache = true
-      const labels = LEBENSMITTEL.filter((l) => l.clip)
+      const t = await bibliothek()
+      const labels = labelsMitFoto()
       const textEmb = await textVektoren(t, labels, status)
-      status?.({ phase: 'Lade Bild-Modell (einmalig)' })
+      status?.({ phase: 'Lade Bild-Modell' })
       const processor = await t.AutoProcessor.from_pretrained(MODELL)
       const vision = await t.CLIPVisionModelWithProjection.from_pretrained(MODELL, {
         // quantisiert (~90 MB statt ~350 MB), läuft per WebAssembly auf jedem Handy
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: fortschritt(status, 'Lade Bild-Modell (einmalig)'),
+        dtype: 'q8', device: 'wasm', progress_callback: fortschritt(status, 'Lade Bild-Modell'),
       })
       status?.({ phase: 'Bereit', prozent: 100 })
-      localStorage.setItem('snapkcal-clip-bereit', '1')
+      localStorage.setItem(BEREIT_KEY, '1')
       return { t, processor, vision, labels, textEmb }
     })().catch((e) => {
       laden = undefined
@@ -141,12 +131,124 @@ export function modellLaden(status?: LadeStatus): Promise<Modell> {
   return laden
 }
 
-export const modellWarSchonGeladen = () => localStorage.getItem('snapkcal-clip-bereit') === '1'
+export const modellWarSchonGeladen = () => localStorage.getItem(BEREIT_KEY) === '1'
 
-function hash(s: string): string {
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
-  return (h >>> 0).toString(36) + ':' + s.length
+// ── Download mit MB-Anzeige (Einstellungen) ─────────────────────────────
+export interface DownloadStand {
+  phase: 'aus' | 'laedt' | 'startet' | 'test' | 'bereit' | 'fehler'
+  geladen: number // Bytes
+  gesamt: number // Bytes (geschätzt, bis die Server-Größe bekannt ist)
+  text?: string
+}
+let stand: DownloadStand = { phase: modellWarSchonGeladen() ? 'bereit' : 'aus', geladen: 0, gesamt: 0 }
+const hoerer = new Set<() => void>()
+const setze = (z: Partial<DownloadStand>) => {
+  stand = { ...stand, ...z }
+  hoerer.forEach((f) => f())
+}
+export const downloadAbo = (f: () => void) => {
+  hoerer.add(f)
+  return () => void hoerer.delete(f)
+}
+export const downloadStand = () => stand
+let downloadLauf: Promise<void> | undefined
+
+/** Eine Datei in den Cache der Bibliothek laden und dabei Bytes zählen */
+async function holen(cache: Cache, url: string, schaetzung: number, plus: (n: number) => void, groesse: (echt: number) => void) {
+  const vorhanden = await cache.match(url)
+  if (vorhanden) {
+    const n = Number(vorhanden.headers.get('content-length')) || schaetzung
+    groesse(n)
+    plus(n)
+    return
+  }
+  const res = await fetch(url)
+  if (!res.ok || !res.body) {
+    if (res.status === 404) return groesse(0) // gibt's nicht → überspringen
+    throw new Error(`Download fehlgeschlagen (${res.status}) – Internet prüfen`)
+  }
+  const n = Number(res.headers.get('content-length')) || schaetzung
+  groesse(n)
+  const zaehler = new TransformStream<Uint8Array, Uint8Array>({ transform(chunk, c) { plus(chunk.byteLength); c.enqueue(chunk) } })
+  // nur die nötigen Kopfzeilen übernehmen (komprimierte Antworten sind hier schon entpackt)
+  const headers = new Headers({ 'content-type': res.headers.get('content-type') ?? 'application/octet-stream' })
+  if (!res.headers.get('content-encoding') && res.headers.get('content-length')) headers.set('content-length', res.headers.get('content-length')!)
+  await cache.put(url, new Response(res.body.pipeThrough(zaehler), { status: 200, headers }))
+}
+
+/** Alles für die Foto-Erkennung laden (mit Fortschritt), danach starten und mit einem Testbild prüfen */
+export function modellHerunterladen(): Promise<void> {
+  downloadLauf ??= (async () => {
+    try {
+      setze({ phase: 'laedt', geladen: 0, gesamt: 0, text: undefined })
+      await navigator.storage?.persist?.().catch(() => false)
+      const t = await bibliothek()
+      const labels = labelsMitFoto()
+      const ohneTextModell = !!(await vorberechnet(labels))
+      const wasm = (t.env.backends.onnx as { wasm?: { wasmPaths?: { wasm?: string; mjs?: string } } }).wasm?.wasmPaths
+      const dateien: [string, number][] = [
+        [HF('config.json'), 5e3],
+        [HF('preprocessor_config.json'), 1e3],
+        [HF('onnx/vision_model_quantized.onnx'), 88e6],
+        ...(wasm?.wasm ? [[wasm.wasm, 27e6] as [string, number]] : []),
+        ...(wasm?.mjs ? [[wasm.mjs, 5e4] as [string, number]] : []),
+        ...(ohneTextModell ? [] : [
+          [HF('tokenizer.json'), 2.2e6], [HF('tokenizer_config.json'), 1e3], [HF('special_tokens_map.json'), 1e3],
+          [HF('onnx/text_model_quantized.onnx'), 64e6],
+        ] as [string, number][]),
+      ]
+      const groessen = dateien.map(([, s]) => s)
+      const summe = () => groessen.reduce((a, b) => a + b, 0)
+      setze({ gesamt: summe() })
+      const cache = await caches.open(CACHE)
+      let geladen = 0
+      for (const [i, [url, s]] of dateien.entries()) {
+        await holen(cache, url, s,
+          (n) => { geladen += n; setze({ geladen: Math.min(geladen, summe()) }) },
+          (echt) => { groessen[i] = echt; setze({ gesamt: summe() }) })
+      }
+      setze({ phase: 'startet', geladen: summe(), text: 'Starte Bilderkennung …' })
+      const m = await modellLaden(({ phase, prozent }) => setze({ text: prozent !== undefined && prozent < 100 ? `${phase} … ${prozent} %` : `${phase} …` }))
+      // Probelauf mit einem kleinen Testbild: klappt die Rechnung wirklich?
+      setze({ phase: 'test', text: 'Probelauf …' })
+      const c = document.createElement('canvas')
+      c.width = c.height = 64
+      const g = c.getContext('2d')!
+      g.fillStyle = '#e8b04a'
+      g.fillRect(0, 0, 64, 64)
+      const blob = await new Promise<Blob>((ok, f) => c.toBlob((b) => (b ? ok(b) : f(new Error('Testbild fehlgeschlagen'))), 'image/png'))
+      await bildWahrscheinlichkeiten(m, blob)
+      setze({ phase: 'bereit', text: undefined })
+    } catch (e) {
+      localStorage.removeItem(BEREIT_KEY)
+      setze({ phase: 'fehler', text: e instanceof Error ? e.message : String(e) })
+      throw e
+    } finally {
+      downloadLauf = undefined
+    }
+  })()
+  return downloadLauf
+}
+
+/** Alles löschen (Speicher frei machen / komplett neu laden) */
+export async function modellLoeschen() {
+  laden = undefined
+  localStorage.removeItem(BEREIT_KEY)
+  localStorage.removeItem(EMB_KEY)
+  await caches.delete(CACHE).catch(() => false)
+  setze({ phase: 'aus', geladen: 0, gesamt: 0, text: undefined })
+}
+
+/** Wie viel Platz die Erkennung gerade belegt (Bytes) */
+export async function modellGroesse(): Promise<number> {
+  try {
+    const cache = await caches.open(CACHE)
+    let n = 0
+    for (const r of await cache.keys()) n += Number((await cache.match(r))?.headers.get('content-length')) || 0
+    return n
+  } catch {
+    return 0
+  }
 }
 
 /** Wahrscheinlichkeiten aller Lebensmittel für ein Bild (CLIP, Softmax) */

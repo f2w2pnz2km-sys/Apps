@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   db, datumKey, eigenesAlsLebensmittel, favoritAlsLebensmittel, ladeEinstellungen, MAHLZEIT_TYPEN,
@@ -504,7 +505,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
       )}
 
       {/* Mahlzeit-Korb */}
-      {korb.length > 0 && (
+      {korb.length > 0 && createPortal(
         <div className="korb" role="region" aria-label="Deine Mahlzeit">
           <div className="korb-teile">
             {korb.map((t, i) => (
@@ -522,7 +523,8 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
             ))}
           </div>
           <button className="gross" onClick={weiter}>Weiter · {fmt(korbSumme.kcal)} kcal</button>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {auswahl && (

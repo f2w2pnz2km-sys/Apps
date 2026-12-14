@@ -7,6 +7,7 @@ import {
 import { baueIndex, mitMenge, summieren, textErkennen, type Komponente } from '../erkennung/text'
 import { entwurfLoeschen } from '../claudeApp'
 import FotoBild, { useBlobUrl } from './FotoBild'
+import Icon from '../ui/Icon'
 
 export interface Entwurf {
   foto?: Blob
@@ -26,6 +27,7 @@ export interface Entwurf {
   komponenten?: Komponente[]
   rueckfrage?: string
   ki_roh?: string
+  zeitpunkt?: number
 }
 
 const FAKTOREN = [0.5, 1, 1.5, 2]
@@ -56,7 +58,7 @@ export default function Pruefen(props: Props) {
   const neu = !!props.entwurf
   const [e, setE] = useState<Entwurf | undefined>(props.entwurf)
   const [original, setOriginal] = useState<Eintrag>()
-  const [zeit, setZeit] = useState(zuLokalInput(Date.now()))
+  const [zeit, setZeit] = useState(zuLokalInput(props.entwurf?.zeitpunkt ?? Date.now()))
   const [faktor, setFaktor] = useState(1)
   const [geaendert, setGeaendert] = useState(false)
   const [plus, setPlus] = useState('')
@@ -179,7 +181,7 @@ export default function Pruefen(props: Props) {
   return (
     <section>
       <header className="tag-kopf">
-        <button className="pfeil" onClick={() => (props.zurueck ? props.zurueck() : props.fertig())}>‹</button>
+        <button className="pfeil" aria-label="Zurück" onClick={() => (props.zurueck ? props.zurueck() : props.fertig())}><Icon name="links" /></button>
         <h1>{neu ? 'Prüfen' : 'Bearbeiten'}</h1>
         <span className="pfeil" />
       </header>
@@ -196,7 +198,11 @@ export default function Pruefen(props: Props) {
           {e.ki_sicherheit && <> · Sicherheit {e.ki_sicherheit}</>}
           {e.portion && <> · {e.portion}</>}
         </div>
-        {e.rueckfrage && <p className="rueckfrage">❓ {e.rueckfrage}</p>}
+        <div className="erkannt-summe" style={{ paddingTop: 0 }}>
+          <span>{Math.round(e.kcal).toLocaleString('de-DE')} kcal</span>
+          <span className="klein">E {Math.round(e.eiweiss_g)} g · KH {Math.round(e.kohlenhydrate_g)} g · F {Math.round(e.fett_g)} g</span>
+        </div>
+        {e.rueckfrage && <p className="rueckfrage">{e.rueckfrage}</p>}
         {e.bestandteile.length > 0 && !komp.length && (
           <div className="chips">
             {e.bestandteile.map((b) => <span key={b} className="chip statisch">{b}</span>)}
@@ -218,7 +224,7 @@ export default function Pruefen(props: Props) {
                     {k.menge < 0 ? '− ' : ''}{k.name}
                     <div className="klein">{k.enthalten ? 'schon enthalten' : `${k.kcal} kcal`}</div>
                   </div>
-                  {!k.enthalten && (
+                  {k.enthalten ? <span /> : (
                     <label className="komp-menge">
                       <input
                         type="number" inputMode="numeric" value={k.menge}
@@ -227,7 +233,7 @@ export default function Pruefen(props: Props) {
                       <span>{k.einheit}</span>
                     </label>
                   )}
-                  <button className="komp-weg" aria-label="Entfernen" onClick={() => setzeKomponenten(komp.filter((_, j) => j !== i))}>×</button>
+                  <button className="komp-weg" aria-label="Entfernen" onClick={() => setzeKomponenten(komp.filter((_, j) => j !== i))}><Icon name="x" size={18} /></button>
                 </div>
               ))}
             </div>
@@ -239,7 +245,7 @@ export default function Pruefen(props: Props) {
           <div className="plus-zeile">
             <input placeholder="z. B. 2 EL Mayo, Cola 0,5 l" value={plus} onChange={(ev) => setPlus(ev.target.value)}
               onKeyDown={(ev) => ev.key === 'Enter' && hinzufuegen()} />
-            <button disabled={!plusErgebnis?.komponenten.length} onClick={hinzufuegen}>+</button>
+            <button aria-label="Ergänzen" disabled={!plusErgebnis?.komponenten.length} onClick={hinzufuegen}><Icon name="plus" size={20} /></button>
           </div>
           {plusErgebnis && (
             <div className="klein">

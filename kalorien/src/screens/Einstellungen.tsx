@@ -1,7 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { allesLoeschen, db, ladeEinstellungen, type Einstellungen } from '../db'
 import { modellLaden, modellWarSchonGeladen } from '../erkennung/foto'
+import Icon from '../ui/Icon'
+import { fmt } from '../ui/format'
+
+function herunterladen(inhalt: BlobPart, typ: string, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([inhalt], { type: typ }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+const heuteStr = () => new Date().toISOString().slice(0, 10)
 
 async function csvExport() {
   const kopf = ['datum', 'uhrzeit', 'typ', 'name', 'beschreibung', 'gramm', 'ml', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'quelle', 'ki_sicherheit', 'korrigiert']
@@ -17,81 +28,167 @@ async function csvExport() {
       e.quelle, e.ki_sicherheit, e.korrigiert ? 'ja' : 'nein',
     ].map(esc).join(';'),
   )
-  const blob = new Blob(['﻿' + [kopf.join(';'), ...zeilen].join('\n')], { type: 'text/csv;charset=utf-8' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `snapkcal-export-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  herunterladen('﻿' + [kopf.join(';'), ...zeilen].join('\n'), 'text/csv;charset=utf-8', `snapkcal-export-${heuteStr()}.csv`)
+}
+
+const blobZuDataUrl = (b: Blob) =>
+  new Promise<string>((ok, fehler) => {
+    const r = new FileReader()
+    r.onload = () => ok(String(r.result))
+    r.onerror = () => fehler(r.error)
+    r.readAsDataURL(b)
+  })
+
+async function sicherungErstellen(mitFotos: boolean) {
+  const fotos = mitFotos
+    ? await Promise.all((await db.fotos.toArray()).map(async (f) => ({ id: f.id, data: await blobZuDataUrl(f.blob) })))
+    : []
+  const daten = {
+    app: 'snapkcal',
+    version: 1,
+    erstellt: new Date().toISOString(),
+    eintraege: await db.eintraege.toArray(),
+    wasser: await db.wasser.toArray(),
+    einstellungen: await db.einstellungen.toArray(),
+    favoriten: await db.favoriten.toArray(),
+    gewicht: await db.gewicht.toArray(),
+    fotos,
+  }
+  herunterladen(JSON.stringify(daten), 'application/json', `snapkcal-sicherung-${heuteStr()}.json`)
+}
+
+async function sicherungEinlesen(datei: File) {
+  const d = JSON.parse(await datei.text())
+  if (d?.app !== 'snapkcal' || !Array.isArray(d.eintraege)) throw new Error('Das ist keine SnapKcal-Sicherung.')
+  const fotos: { id: number; blob: Blob }[] = await Promise.all(
+    (d.fotos ?? []).map(async (f: { id: number; data: string }) => ({ id: f.id, blob: await (await fetch(f.data)).blob() })),
+  )
+  const fotoIds = new Set(fotos.map((f) => f.id))
+  await db.transaction('rw', [db.eintraege, db.fotos, db.wasser, db.einstellungen, db.favoriten, db.gewicht], async () => {
+    await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear()])
+    await db.fotos.bulkPut(fotos)
+    // Einträge ohne mitgesichertes Foto behalten, aber ohne Foto-Verweis
+    await db.eintraege.bulkPut(d.eintraege.map((e: { fotoId?: number }) => (e.fotoId && !fotoIds.has(e.fotoId) ? { ...e, fotoId: undefined } : e)))
+    await db.wasser.bulkPut(d.wasser ?? [])
+    await db.favoriten.bulkPut(d.favoriten ?? [])
+    await db.gewicht.bulkPut(d.gewicht ?? [])
+    if (d.einstellungen?.[0]) await db.einstellungen.put(d.einstellungen[0])
+  })
+  return d.eintraege.length as number
 }
 
 export default function EinstellungenScreen() {
   const [e, setE] = useState<Einstellungen>()
   const [gespeichert, setGespeichert] = useState(false)
-  const [fotoStatus, setFotoStatus] = useState(modellWarSchonGeladen() ? 'Bereit (offline verfügbar)' : 'Noch nicht geladen')
+  const [fotoStatus, setFotoStatus] = useState(modellWarSchonGeladen() ? 'Bereit, offline verfügbar' : 'Noch nicht geladen')
+  const [meldung, setMeldung] = useState<string>()
+  const [speicher, setSpeicher] = useState<{ belegt: number; dauerhaft: boolean }>()
+  const dateiRef = useRef<HTMLInputElement>(null)
   const favs = useLiveQuery(() => db.favoriten.orderBy('anzahl').reverse().toArray(), []) ?? []
+  const anzahl = useLiveQuery(async () => ({ eintraege: await db.eintraege.count(), fotos: await db.fotos.count() }), [])
+
   useEffect(() => {
     ladeEinstellungen().then(setE)
+    ;(async () => {
+      const s = await navigator.storage?.estimate?.()
+      const dauerhaft = (await navigator.storage?.persisted?.()) ?? false
+      setSpeicher({ belegt: s?.usage ?? 0, dauerhaft })
+    })()
   }, [])
   if (!e) return null
 
-  const zahl = (k: keyof Einstellungen, label: string) => (
-    <label className="feld zahl">
-      {label}
-      <input type="number" inputMode="numeric" value={e[k] as number}
-        onChange={(ev) => { setE({ ...e, [k]: Number(ev.target.value) }); setGespeichert(false) }} />
-    </label>
-  )
-
-  async function speichern() {
-    await db.einstellungen.put(e!)
+  async function apiSpeichern() {
+    // nur die API-Felder schreiben, Ziele/Profil nicht überschreiben
+    const aktuell = await ladeEinstellungen()
+    await db.einstellungen.put({ ...aktuell, proxy_url: e!.proxy_url, proxy_token: e!.proxy_token })
     setGespeichert(true)
   }
 
   return (
     <section>
-      <h1>Einstellungen</h1>
+      <h1>Mehr</h1>
 
       <div className="karte">
-        <h2>Tagesziele</h2>
-        <div className="raster">
-          {zahl('kcal_ziel', 'kcal')}
-          {zahl('eiweiss_ziel_g', 'Eiweiß g')}
-          {zahl('kohlenhydrate_ziel_g', 'KH g')}
-          {zahl('fett_ziel_g', 'Fett g')}
-          {zahl('wasser_ziel_ml', 'Wasser ml')}
+        <div className="karte-kopf">
+          <h2>Foto-Erkennung</h2>
+          {modellWarSchonGeladen() && <span className="chip statisch"><Icon name="check" size={14} /> bereit</span>}
         </div>
-      </div>
-
-      <div className="karte">
-        <h2>Foto-Erkennung</h2>
-        <p className="klein">Läuft komplett auf deinem Handy – kostenlos, ohne Konto. Das Modell wird einmalig geladen (ca. 150 MB, am besten im WLAN) und danach offline genutzt.</p>
+        <p className="klein" style={{ marginTop: 0 }}>
+          Läuft komplett auf deinem Handy: kostenlos, ohne Konto, ohne Internet nach dem ersten Laden.
+          Das Modell wird einmal geladen (ca. 150 MB, am besten im WLAN).
+        </p>
         <p className="klein"><b>Status:</b> {fotoStatus}</p>
         <button className="sekundaer voll" onClick={() => {
           setFotoStatus('Starte …')
           modellLaden(({ phase, prozent }) => setFotoStatus(prozent !== undefined && prozent < 100 ? `${phase} … ${prozent} %` : phase))
-            .then(() => setFotoStatus('Bereit (offline verfügbar)'))
+            .then(() => setFotoStatus('Bereit, offline verfügbar'))
             .catch((err) => setFotoStatus(`Fehler: ${err instanceof Error ? err.message : err}`))
-        }}>Jetzt laden / prüfen</button>
-      </div>
-
-      <div className="karte">
-        <h2>Gelernte Lebensmittel ({favs.length})</h2>
-        <p className="klein">Alles, was du speicherst, merkt sich die App mit deinen Werten. Beim nächsten Mal reicht der Name.</p>
-        <div className="liste">
-          {favs.slice(0, 50).map((f) => (
-            <div key={f.id} className="komp">
-              <div className="komp-name">{f.name}<div className="klein">{f.kcal} kcal · {f.menge} {f.einheit} · {f.anzahl}×</div></div>
-              <span />
-              <button className="komp-weg" aria-label="Vergessen" onClick={() => db.favoriten.delete(f.id!)}>×</button>
-            </div>
-          ))}
-        </div>
+        }}><Icon name="download" size={18} /> Jetzt laden / prüfen</button>
       </div>
 
       <details className="karte">
-        <summary><b>Erweitert: KI über eigene API (kostenpflichtig, optional)</b></summary>
-        <p className="klein">Nur nötig, wenn du statt der Claude-App einen eigenen Cloudflare Worker mit API-Schlüssel nutzen willst (kostet pro Anfrage). Adresse und <code>APP_TOKEN</code> bleiben nur auf diesem Gerät.</p>
+        <summary><h2 style={{ margin: 0 }}>Gelernte Lebensmittel ({favs.length})</h2></summary>
+        <p className="klein" style={{ marginTop: 0 }}>Alles, was du speicherst, merkt sich die App mit deinen Werten. Beim nächsten Mal reicht der Name.</p>
+        {favs.length === 0 && <div className="leer">Noch nichts gelernt.</div>}
+        <div className="liste">
+          {favs.map((f) => (
+            <div key={f.id} className="komp">
+              <div className="komp-name">{f.name}<div className="klein">{fmt(f.kcal)} kcal · {fmt(f.menge)} {f.einheit} · {f.anzahl}× gegessen</div></div>
+              <span />
+              <button className="komp-weg" aria-label={`${f.name} vergessen`} onClick={() => db.favoriten.delete(f.id!)}><Icon name="muell" size={18} /></button>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <div className="karte">
+        <h2>Daten & Sicherung</h2>
+        <p className="klein" style={{ marginTop: 0 }}>
+          {anzahl ? `${fmt(anzahl.eintraege)} Einträge, ${fmt(anzahl.fotos)} Fotos` : ''}
+          {speicher ? ` · ${fmt(speicher.belegt / 1e6, 1)} MB belegt` : ''}
+          {speicher && !speicher.dauerhaft ? ' · Tipp: App zum Home-Bildschirm hinzufügen, dann löscht iOS die Daten nicht so leicht.' : ''}
+        </p>
+        <div className="aktionen">
+          <button className="sekundaer" onClick={() => sicherungErstellen(true)}><Icon name="download" size={18} /> Sicherung mit Fotos</button>
+          <button className="sekundaer" onClick={() => sicherungErstellen(false)}><Icon name="download" size={18} /> Sicherung ohne Fotos (klein)</button>
+          <button className="sekundaer" onClick={() => dateiRef.current?.click()}><Icon name="upload" size={18} /> Sicherung einspielen</button>
+          <input ref={dateiRef} type="file" accept="application/json,.json" hidden onChange={async (ev) => {
+            const f = ev.target.files?.[0]
+            ev.target.value = ''
+            if (!f || !confirm('Sicherung einspielen? Alle aktuellen Daten werden dabei ersetzt.')) return
+            try {
+              const n = await sicherungEinlesen(f)
+              setMeldung(`Sicherung eingespielt: ${fmt(n)} Einträge.`)
+              ladeEinstellungen().then(setE)
+            } catch (err) {
+              setMeldung(`Fehler: ${err instanceof Error ? err.message : err}`)
+            }
+          }} />
+          <button className="sekundaer" onClick={csvExport}><Icon name="download" size={18} /> CSV für Excel</button>
+        </div>
+        {meldung && <p className={meldung.startsWith('Fehler') ? 'fehler' : 'tipp'}>{meldung}</p>}
+        <button className="gefahr voll" onClick={async () => {
+          if (confirm('Wirklich alle Einträge, Fotos, Wasser, Gewicht und gelernten Lebensmittel löschen? Profil und Ziele bleiben.')) {
+            await allesLoeschen()
+            setMeldung('Alle Daten gelöscht.')
+          }
+        }}><Icon name="muell" size={18} /> Alle Daten löschen</button>
+      </div>
+
+      <div className="karte">
+        <h2>Datenschutz</h2>
+        <p className="klein" style={{ margin: 0 }}>
+          Alles liegt nur auf diesem Gerät. Foto- und Text-Erkennung laufen auf dem Handy.
+          Nur wenn du „Claude-App“ nutzt, teilst du Foto und Text selbst mit Claude; beim Barcode geht nur die Nummer an Open Food Facts.
+        </p>
+      </div>
+
+      <details className="karte">
+        <summary><h2 style={{ margin: 0 }}>Erweitert: eigene API</h2></summary>
+        <p className="klein" style={{ marginTop: 0 }}>
+          Optional und kostenpflichtig (pro Anfrage). Nicht nötig – die Claude-App übers Abo ist kostenlos.
+          Adresse und <code>APP_TOKEN</code> bleiben nur auf diesem Gerät.
+        </p>
         <label className="feld">
           Worker-URL
           <input type="url" placeholder="https://snapkcal-proxy.<name>.workers.dev" value={e.proxy_url}
@@ -102,22 +199,10 @@ export default function EinstellungenScreen() {
           <input type="password" value={e.proxy_token}
             onChange={(ev) => { setE({ ...e, proxy_token: ev.target.value.trim() }); setGespeichert(false) }} />
         </label>
+        <button className="voll" onClick={apiSpeichern}>{gespeichert ? <><Icon name="check" size={18} /> Gespeichert</> : 'Speichern'}</button>
       </details>
 
-      <div className="aktionen">
-        <button className="gross" onClick={speichern}>{gespeichert ? '✓ Gespeichert' : 'Speichern'}</button>
-      </div>
-
-      <div className="karte">
-        <h2>Daten</h2>
-        <div className="aktionen">
-          <button className="sekundaer" onClick={csvExport}>CSV exportieren</button>
-          <button className="gefahr" onClick={async () => {
-            if (confirm('Wirklich alle Einträge, Fotos und Wasserdaten löschen?')) await allesLoeschen()
-          }}>Alle Daten löschen</button>
-        </div>
-        <p className="klein">Alle Daten liegen nur lokal auf diesem Gerät. Foto- und Text-Erkennung laufen auf dem Handy. Nur wenn du „Claude-App“ nutzt, teilst du Foto und Text selbst mit Claude; beim Barcode geht nur die Nummer an Open Food Facts.</p>
-      </div>
+      <p className="klein" style={{ textAlign: 'center' }}>SnapKcal · Version {__APP_VERSION__}</p>
     </section>
   )
 }

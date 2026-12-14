@@ -3,7 +3,11 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // Relative Pfade: funktioniert unter /Apps/kalorien/ und /apps/kalorien/
+const jetzt = new Date()
+const version = `${jetzt.getFullYear()}.${jetzt.getMonth() + 1}.${jetzt.getDate()}`
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(version) },
   base: './',
   plugins: [
     react(),

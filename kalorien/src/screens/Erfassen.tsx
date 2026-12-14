@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, favoritAlsLebensmittel, ladeEinstellungen, MAHLZEIT_TYPEN, type MahlzeitTyp } from '../db'
+import { db, datumKey, favoritAlsLebensmittel, ladeEinstellungen, MAHLZEIT_TYPEN, type MahlzeitTyp } from '../db'
 import { verkleinern } from '../bild'
 import { schaetzen } from '../ki'
 import { baueIndex, komponenteAus, textErkennen } from '../erkennung/text'
@@ -9,6 +9,8 @@ import { barcodeAusFoto, produktLaden } from '../erkennung/barcode'
 import { antwortLesen, claudePrompt, entwurfLaden, entwurfSpeichern } from '../claudeApp'
 import Pruefen, { type Entwurf } from './Pruefen'
 import { useBlobUrl } from './FotoBild'
+import Icon from '../ui/Icon'
+import { fmt, tagTitel, zuDatum } from '../ui/format'
 
 function typNachUhrzeit(): MahlzeitTyp {
   const h = new Date().getHours()
@@ -18,16 +20,22 @@ function typNachUhrzeit(): MahlzeitTyp {
   return 'Snack'
 }
 
+// Typische Uhrzeit, wenn ein vergangener Tag nachgetragen wird
+const UHRZEIT: Record<MahlzeitTyp, [number, number]> = {
+  Frühstück: [8, 0], Mittag: [12, 30], Abend: [19, 0], Snack: [16, 0], Getränk: [12, 0],
+}
+
 const ML_SCHNELL = [250, 330, 500]
 const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-export default function Erfassen({ fertig }: { fertig: () => void }) {
+export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void; typStart?: MahlzeitTyp; tag: string }) {
+  const nachtragen = tag !== datumKey()
   const einst = useLiveQuery(ladeEinstellungen)
   const favs = useLiveQuery(() => db.favoriten.orderBy('anzahl').reverse().toArray(), []) ?? []
   const [foto, setFoto] = useState<Blob>()
   const [text, setText] = useState('')
-  const [typ, setTyp] = useState<MahlzeitTyp>(typNachUhrzeit())
-  const [typGewaehlt, setTypGewaehlt] = useState(false)
+  const [typ, setTyp] = useState<MahlzeitTyp>(typStart ?? typNachUhrzeit())
+  const [typGewaehlt, setTypGewaehlt] = useState(!!typStart)
   const [ml, setMl] = useState<number>(330)
   const [laedt, setLaedt] = useState(false)
   const [fehler, setFehler] = useState<string>()
@@ -110,9 +118,17 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
     setText((alt) => (alt.trim() ? `${alt.trim()}, ${name}` : name))
   }
 
+  const zeitpunktFuer = (t: MahlzeitTyp) => {
+    if (!nachtragen) return Date.now()
+    const d = zuDatum(tag)
+    d.setHours(...UHRZEIT[t])
+    return d.getTime()
+  }
+
   const basis = (): Entwurf => ({
     foto,
     typ,
+    zeitpunkt: zeitpunktFuer(typ),
     name: gross(text.trim().slice(0, 60)) || (typ === 'Getränk' ? 'Getränk' : 'Mahlzeit'),
     beschreibung: text,
     ml: typ === 'Getränk' ? ml : undefined,
@@ -130,6 +146,8 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
     setEntwurf({
       ...basis(),
       ...ergebnis.summe,
+      // Mehrere Bestandteile → kurzer Name „Döner + Cola“; einzelne behalten den Text (Größe wird mitgelernt)
+      name: aktiv.length > 1 ? aktiv.map((x) => x.name.replace(/\s*\(.*\)/, '')).join(' + ').slice(0, 60) : basis().name,
       gramm: g || undefined,
       ml: m || undefined,
       quelle: 'Erkennung',
@@ -199,6 +217,7 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
       setEntwurf({
         ...basis(),
         typ: lm.getraenk ? 'Getränk' : typ,
+        zeitpunkt: zeitpunktFuer(lm.getraenk ? 'Getränk' : typ),
         name: lm.name,
         beschreibung: `Barcode ${c}`,
         kcal: k.kcal, eiweiss_g: k.eiweiss_g, kohlenhydrate_g: k.kohlenhydrate_g, fett_g: k.fett_g,
@@ -256,7 +275,8 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
 
   return (
     <section>
-      <h1>Erfassen</h1>
+      <h1>{typStart ? `${typStart} erfassen` : 'Erfassen'}</h1>
+      {nachtragen && <p className="unterzeile">Wird für {tagTitel(tag) === 'Gestern' ? 'gestern' : zuDatum(tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })} nachgetragen.</p>}
 
       {/* Foto */}
       <div className="karte">
@@ -268,20 +288,25 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
         ) : (
           <div className="foto-wahl drei">
             <label className="btn">
-              📷 Kamera
+              <Icon name="kamera" size={26} />
+              Kamera
               <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => fotoGewaehlt(e.target.files?.[0])} />
             </label>
             <label className="btn sekundaer">
-              🖼️ Galerie
+              <Icon name="bild" size={26} />
+              Galerie
               <input type="file" accept="image/*" hidden onChange={(e) => fotoGewaehlt(e.target.files?.[0])} />
             </label>
-            <button className="sekundaer" onClick={() => setBarcodeOffen((x) => !x)}>📦 Barcode</button>
+            <button className="sekundaer" onClick={() => setBarcodeOffen((x) => !x)}>
+              <Icon name="barcode" size={26} />
+              Barcode
+            </button>
           </div>
         )}
 
         {foto && !treffer && !fotoStatus && (
           <button className="sekundaer voll" onClick={() => erkenneFoto(foto)}>
-            🔍 Foto erkennen{modellWarSchonGeladen() ? '' : ' (beim 1. Mal ca. 150 MB laden, WLAN)'}
+            <Icon name="funken" size={18} /> Foto erkennen{modellWarSchonGeladen() ? '' : ' (beim 1. Mal ca. 150 MB laden, WLAN)'}
           </button>
         )}
         {fotoStatus && <p className="klein">{fotoStatus}</p>}
@@ -304,7 +329,7 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
         <div className="karte">
           <h2>Barcode</h2>
           <label className="btn voll">
-            📷 Barcode fotografieren
+            <Icon name="kamera" size={18} /> Barcode fotografieren
             <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => barcodeFoto(e.target.files?.[0])} />
           </label>
           <div className="plus-zeile">
@@ -333,7 +358,7 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
             <div className="chips">
               {favs.slice(0, 8).map((f) => (
                 <button key={f.id} className="chip" onClick={() => setEntwurf({
-                  ...basis(), typ: f.typ, name: f.name, beschreibung: f.name,
+                  ...basis(), typ: typGewaehlt ? typ : f.typ, zeitpunkt: zeitpunktFuer(typGewaehlt ? typ : f.typ), name: f.name, beschreibung: f.name,
                   kcal: f.kcal, eiweiss_g: f.eiweiss_g, kohlenhydrate_g: f.kohlenhydrate_g, fett_g: f.fett_g,
                   gramm: f.einheit === 'g' ? f.menge : undefined, ml: f.einheit === 'ml' ? f.menge : undefined,
                   quelle: 'Favorit', ki_sicherheit: 'hoch',
@@ -360,9 +385,9 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
             )}
             {k.length > 0 && (
               <div className="erkannt-summe">
-                <span>≈ {ergebnis.summe.kcal} kcal</span>
+                <span>≈ {fmt(ergebnis.summe.kcal)} kcal</span>
                 <span className="klein">
-                  E {ergebnis.summe.eiweiss_g} g · KH {ergebnis.summe.kohlenhydrate_g} g · F {ergebnis.summe.fett_g} g
+                  E {Math.round(ergebnis.summe.eiweiss_g)} g · KH {Math.round(ergebnis.summe.kohlenhydrate_g)} g · F {Math.round(ergebnis.summe.fett_g)} g
                 </span>
               </div>
             )}
@@ -389,18 +414,18 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
 
       <div className="aktionen">
         <button className="gross" disabled={!k.length || laedt} onClick={uebernehmen}>
-          {k.length ? `Übernehmen (${ergebnis!.summe.kcal} kcal)` : 'Übernehmen'}
+          {k.length ? `Übernehmen · ${fmt(ergebnis!.summe.kcal)} kcal` : 'Übernehmen'}
         </button>
         <button className="sekundaer" disabled={laedt || (!foto && !text.trim())} onClick={claudeStarten}>
-          🤖 Genauer mit Claude-App (Abo)
+          <Icon name="funken" size={18} /> Genauer mit Claude-App (Abo)
         </button>
         {einst?.proxy_url && (
           <button className="sekundaer" disabled={laedt} onClick={apiSchaetzen}>
-            {laedt ? 'Schätze …' : '✨ KI-Schätzung (API)'}
+            {laedt ? 'Schätze …' : 'KI-Schätzung (API)'}
           </button>
         )}
-        <button className="sekundaer" disabled={laedt} onClick={() => setEntwurf(basis())}>
-          Werte selbst eintragen
+        <button className="geist" disabled={laedt} onClick={() => setEntwurf(basis())}>
+          <Icon name="stift" size={18} /> Werte selbst eintragen
         </button>
       </div>
 
@@ -412,7 +437,7 @@ export default function Erfassen({ fertig }: { fertig: () => void }) {
             <li>Claudes Antwort (den Codeblock) kopieren.</li>
             <li>Hierher zurück und einfügen:</li>
           </ol>
-          <button className="voll" onClick={antwortEinfuegen}>📋 Antwort einfügen</button>
+          <button className="voll" onClick={antwortEinfuegen}><Icon name="download" size={18} /> Antwort einfügen</button>
           <textarea rows={3} placeholder="…oder hier hineinkopieren" value={antwort} onChange={(e) => setAntwort(e.target.value)} />
           <div className="aktionen">
             <button className="sekundaer" disabled={!antwort.trim()} onClick={() => claudeUebernehmen()}>Übernehmen</button>

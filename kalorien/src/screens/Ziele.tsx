@@ -1,0 +1,233 @@
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, datumKey, ladeEinstellungen, type Einstellungen, type Gewicht } from '../db'
+import { AKTIVITAET, ZIELE, alter, berechneBedarf, mitBerechnetenZielen, profilVollstaendig } from '../bedarf'
+import Icon from '../ui/Icon'
+import { fmt, zuDatum } from '../ui/format'
+import ZahlFeld, { zahlLesen } from '../ui/ZahlFeld'
+
+function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
+  const [aktiv, setAktiv] = useState<number>()
+  if (werte.length < 2) return <p className="klein">Ab zwei Einträgen siehst du hier deinen Verlauf.</p>
+  const B = 340, H = 150, L = 34, R = 10, O = 12, U = 22
+  const kg = werte.map((w) => w.kg)
+  const min = Math.floor(Math.min(...kg) - 1), max = Math.ceil(Math.max(...kg) + 1)
+  const t0 = zuDatum(werte[0].datum).getTime(), t1 = zuDatum(werte[werte.length - 1].datum).getTime()
+  const x = (d: string) => L + ((zuDatum(d).getTime() - t0) / Math.max(1, t1 - t0)) * (B - L - R)
+  const y = (v: number) => O + (H - O - U) * (1 - (v - min) / (max - min))
+  const pfad = werte.map((w, i) => `${i ? 'L' : 'M'}${x(w.datum).toFixed(1)},${y(w.kg).toFixed(1)}`).join('')
+  const a = aktiv !== undefined ? werte[aktiv] : undefined
+  const kurz = (d: string) => zuDatum(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
+  return (
+    <>
+      <svg viewBox={`0 0 ${B} ${H}`} className="diagramm" role="img" aria-label="Gewichtsverlauf">
+        {[min, (min + max) / 2, max].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={B - R} y1={y(v)} y2={y(v)} className="gitter" />
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="achse">{fmt(v, 1)}</text>
+          </g>
+        ))}
+        <text x={L} y={H - 4} className="achse">{kurz(werte[0].datum)}</text>
+        <text x={B - R} y={H - 4} textAnchor="end" className="achse">{kurz(werte[werte.length - 1].datum)}</text>
+        <path d={pfad} className="linie" />
+        {werte.map((w, i) => (
+          <g key={w.datum} onClick={() => setAktiv(aktiv === i ? undefined : i)}>
+            <circle cx={x(w.datum)} cy={y(w.kg)} r={aktiv === i ? 6 : 4} className="punkt" />
+            <circle cx={x(w.datum)} cy={y(w.kg)} r={16} className="treffer" />
+          </g>
+        ))}
+      </svg>
+      {a && (
+        <div className="tooltip" role="status">
+          <span>{zuDatum(a.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })}</span>
+          <b>{fmt(a.kg, 1)} kg</b>
+        </div>
+      )}
+    </>
+  )
+}
+
+export default function Ziele() {
+  const gespeichert = useLiveQuery(ladeEinstellungen)
+  const gewichte = useLiveQuery(() => db.gewicht.orderBy('datum').toArray())
+  const [e, setE] = useState<Einstellungen>()
+  const [neuKg, setNeuKg] = useState('')
+  const [ok, setOk] = useState(false)
+
+  useEffect(() => {
+    if (gespeichert && !e) setE(gespeichert)
+  }, [gespeichert, e])
+  if (!e || !gewichte) return null
+
+  const set = <K extends keyof Einstellungen>(k: K, v: Einstellungen[K]) => {
+    setOk(false)
+    setE((alt) => (alt ? { ...alt, [k]: v } : alt))
+  }
+  const voll = profilVollstaendig(e)
+  const b = voll ? berechneBedarf(e) : undefined
+  const a = alter(e.geburtsdatum)
+
+  const speichern = async () => {
+    const neu = mitBerechnetenZielen({ ...e, profil_fertig: voll || e.profil_fertig })
+    await db.einstellungen.put(neu)
+    if (voll && e.gewicht_kg && !gewichte.length) await db.gewicht.put({ datum: datumKey(), kg: e.gewicht_kg })
+    setE(neu)
+    setOk(true)
+  }
+
+  const gewichtEintragen = async () => {
+    const kg = zahlLesen(neuKg)
+    if (!(kg > 30 && kg < 300)) return
+    await db.gewicht.put({ datum: datumKey(), kg })
+    const neu = mitBerechnetenZielen({ ...e, gewicht_kg: kg })
+    await db.einstellungen.put({ ...(gespeichert ?? neu), ...neu })
+    setE(neu)
+    setNeuKg('')
+  }
+
+  const letzte = gewichte[gewichte.length - 1]
+  const erste = gewichte[0]
+
+  return (
+    <section>
+      <h1>Ziele & Bedarf</h1>
+
+      <div className="karte">
+        <h2>Dein Profil</h2>
+        <div className="feld">
+          Geschlecht (für die Formel)
+          <div className="auswahl zwei">
+            <button className={e.geschlecht === 'm' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'm')}>Männlich</button>
+            <button className={e.geschlecht === 'w' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'w')}>Weiblich</button>
+          </div>
+        </div>
+        <div className="raster">
+          <label className="feld">
+            Größe
+            <div className="mit-einheit">
+              <ZahlFeld wert={e.groesse_cm} stellen={0} placeholder="z. B. 180" setWert={(n) => set('groesse_cm', n)} />
+              <span>cm</span>
+            </div>
+          </label>
+          <label className="feld">
+            Gewicht
+            <div className="mit-einheit">
+              <ZahlFeld wert={e.gewicht_kg} placeholder="z. B. 75" setWert={(n) => set('gewicht_kg', n)} />
+              <span>kg</span>
+            </div>
+          </label>
+        </div>
+        <label className="feld">
+          Geburtsdatum{a > 0 ? ` · ${a} Jahre` : ''}
+          <input type="date" value={e.geburtsdatum} max={datumKey()} onChange={(x) => set('geburtsdatum', x.target.value)} />
+        </label>
+
+        <div className="feld">
+          Wie aktiv bist du im Alltag?
+          <div className="auswahl">
+            {AKTIVITAET.map((s) => (
+              <button key={s.pal} className={e.aktivitaet === s.pal ? 'option aktiv' : 'option'} onClick={() => set('aktivitaet', s.pal)}>
+                <span>{s.titel} <span className="klein">· Faktor {fmt(s.pal, 3)}</span></span>
+                <span className="klein">{s.text}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="feld" style={{ marginBottom: 0 }}>
+          Ziel
+          <div className="auswahl drei">
+            {ZIELE.map((z) => (
+              <button key={z.wert} className={e.ziel === z.wert ? 'option aktiv' : 'option'} onClick={() => set('ziel', z.wert)}>
+                <span>{z.titel}</span>
+                <span className="klein">{z.kcal ? `${z.kcal > 0 ? '+' : '−'}${Math.abs(z.kcal)} kcal` : '± 0 kcal'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {b ? (
+        <div className="karte">
+          <h2>Dein Bedarf</h2>
+          <div className="bedarf-gross">
+            <div className="kpi-label">Tagesziel</div>
+            <div className="kpi-wert">{fmt(b.kcal)} <span className="klein">kcal</span></div>
+          </div>
+          <div className="bedarf-zeilen">
+            <div className="bedarf-zeile"><span>Grundumsatz <span className="klein">(in Ruhe)</span></span><b>{fmt(b.grundumsatz)} kcal</b></div>
+            <div className="bedarf-zeile"><span>Gesamtumsatz <span className="klein">(× {fmt(e.aktivitaet, 3)})</span></span><b>{fmt(b.gesamtumsatz)} kcal</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--eiweiss)' }} />Eiweiß</span><b>{b.eiweiss_g} g</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--kh)' }} />Kohlenhydrate</span><b>{b.kohlenhydrate_g} g</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--fett)' }} />Fett</span><b>{b.fett_g} g</b></div>
+            <div className="bedarf-zeile"><span>Wasser</span><b>{fmt(b.wasser_ml / 1000, 1)} l</b></div>
+            <div className="bedarf-zeile"><span>BMI</span><b>{fmt(b.bmi, 1)} · {b.bmiText}</b></div>
+          </div>
+          <details style={{ marginTop: 12 }}>
+            <summary className="klein">Wie wird das berechnet?</summary>
+            <p className="klein">
+              Grundumsatz nach Mifflin-St Jeor: 10 × Gewicht + 6,25 × Größe − 5 × Alter {e.geschlecht === 'w' ? '− 161' : '+ 5'}.
+              Mal Aktivitätsfaktor = Gesamtumsatz, dazu dein Ziel ({ZIELE.find((z) => z.wert === e.ziel)?.text}).
+              Eiweiß {e.ziel === 'abnehmen' ? '2,0' : '1,8'} g pro kg, Fett 30 % der Kalorien, Rest Kohlenhydrate, Wasser 35 ml pro kg.
+              Das ist eine Schätzung – ob sie passt, zeigt dein Gewicht nach 2–3 Wochen.
+            </p>
+          </details>
+        </div>
+      ) : (
+        <div className="tipp"><Icon name="info" size={20} /><span>Fülle Geschlecht, Größe, Gewicht und Geburtsdatum aus – dann wird dein Bedarf berechnet.</span></div>
+      )}
+
+      <div className="karte">
+        <div className="karte-kopf">
+          <h2>Tagesziele</h2>
+          <div className="segment">
+            <button className={e.ziele_auto ? 'aktiv' : ''} onClick={() => set('ziele_auto', true)}>Automatisch</button>
+            <button className={!e.ziele_auto ? 'aktiv' : ''} onClick={() => set('ziele_auto', false)}>Eigene</button>
+          </div>
+        </div>
+        {e.ziele_auto ? (
+          <p className="klein" style={{ marginTop: 0 }}>Die Ziele kommen aus deinem Profil und passen sich an, wenn du ein neues Gewicht einträgst.</p>
+        ) : (
+          <div className="raster">
+            {([
+              ['kcal_ziel', 'Kalorien', 'kcal'],
+              ['eiweiss_ziel_g', 'Eiweiß', 'g'],
+              ['kohlenhydrate_ziel_g', 'Kohlenhydrate', 'g'],
+              ['fett_ziel_g', 'Fett', 'g'],
+              ['wasser_ziel_ml', 'Wasser', 'ml'],
+            ] as const).map(([k, l, u]) => (
+              <label key={k} className="feld">
+                {l}
+                <div className="mit-einheit">
+                  <ZahlFeld wert={e[k]} stellen={0} setWert={(n) => set(k, Math.round(n))} />
+                  <span>{u}</span>
+                </div>
+              </label>
+            ))}
+          </div>
+        )}
+        <button className="gross" onClick={speichern}>
+          {ok ? <><Icon name="check" size={20} /> Gespeichert</> : 'Speichern'}
+        </button>
+      </div>
+
+      <div className="karte">
+        <div className="karte-kopf">
+          <h2>Gewicht</h2>
+          {letzte && erste && letzte !== erste && (
+            <span className="klein">{letzte.kg - erste.kg > 0 ? '+' : '−'}{fmt(Math.abs(letzte.kg - erste.kg), 1)} kg seit {zuDatum(erste.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
+          )}
+        </div>
+        <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 12 }}>
+          <div className="mit-einheit" style={{ flex: 1 }}>
+            <input type="text" inputMode="decimal" placeholder={letzte ? `zuletzt ${fmt(letzte.kg, 1)}` : 'heutiges Gewicht'}
+              value={neuKg} onChange={(x) => setNeuKg(x.target.value)} />
+            <span>kg</span>
+          </div>
+          <button onClick={gewichtEintragen} disabled={!neuKg}><Icon name="waage" size={20} /> Eintragen</button>
+        </div>
+        <Gewichtsverlauf werte={gewichte} />
+      </div>
+    </section>
+  )
+}

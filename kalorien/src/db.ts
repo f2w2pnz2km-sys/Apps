@@ -56,13 +56,27 @@ export interface Wasser {
   ml: number
 }
 
+export type Geschlecht = 'm' | 'w' | ''
+export type Ziel = 'abnehmen' | 'halten' | 'zunehmen'
+
 export interface Einstellungen {
   id: 'main'
+  // Ziele (automatisch aus dem Profil berechnet oder selbst gesetzt)
   kcal_ziel: number
   eiweiss_ziel_g: number
   kohlenhydrate_ziel_g: number
   fett_ziel_g: number
   wasser_ziel_ml: number
+  ziele_auto: boolean
+  // Profil
+  profil_fertig: boolean
+  geschlecht: Geschlecht
+  groesse_cm: number
+  gewicht_kg: number
+  geburtsdatum: string // YYYY-MM-DD
+  aktivitaet: number // PAL-Faktor
+  ziel: Ziel
+  // Optional: eigene API
   proxy_url: string
   proxy_token: string
 }
@@ -74,8 +88,21 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   kohlenhydrate_ziel_g: 250,
   fett_ziel_g: 75,
   wasser_ziel_ml: 2500,
+  ziele_auto: true,
+  profil_fertig: false,
+  geschlecht: '',
+  groesse_cm: 0,
+  gewicht_kg: 0,
+  geburtsdatum: '',
+  aktivitaet: 1.55,
+  ziel: 'halten',
   proxy_url: '',
   proxy_token: '',
+}
+
+export interface Gewicht {
+  datum: string // YYYY-MM-DD
+  kg: number
 }
 
 export const db = new Dexie('snapkcal') as Dexie & {
@@ -84,6 +111,7 @@ export const db = new Dexie('snapkcal') as Dexie & {
   wasser: EntityTable<Wasser, 'datum'>
   einstellungen: EntityTable<Einstellungen, 'id'>
   favoriten: EntityTable<Favorit, 'id'>
+  gewicht: EntityTable<Gewicht, 'datum'>
 }
 
 db.version(1).stores({
@@ -94,6 +122,9 @@ db.version(1).stores({
 })
 db.version(2).stores({
   favoriten: '++id, &schluessel, anzahl, zuletzt',
+})
+db.version(3).stores({
+  gewicht: 'datum',
 })
 
 export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
@@ -127,7 +158,8 @@ export function datumKey(d: Date | number = new Date()): string {
 }
 
 export async function ladeEinstellungen(): Promise<Einstellungen> {
-  return (await db.einstellungen.get('main')) ?? STANDARD_EINSTELLUNGEN
+  // ältere Versionen ohne Profil-Felder mit Standardwerten auffüllen
+  return { ...STANDARD_EINSTELLUNGEN, ...(await db.einstellungen.get('main')) }
 }
 
 export async function wasserHinzu(ml: number, datum = datumKey()) {
@@ -146,7 +178,7 @@ export async function eintragLoeschen(id: number) {
 }
 
 export async function allesLoeschen() {
-  await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear()])
+  await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear()])
 }
 
 export function summe(eintraege: Eintrag[]) {

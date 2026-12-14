@@ -8,6 +8,13 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 - Live: https://f2w2pnz2km-sys.github.io/Apps/kalorien/ (großes A!)
 - Lokal starten: `cd kalorien && npm install && npm run dev`
 
+| Bereich | Inhalt |
+|---|---|
+| Heute | Hinweis-Satz, Ring mit übrigen kcal, Makro-Balken, Wasser, Mahlzeiten mit eigenem + |
+| Verlauf | 7 / 30 Tage: Balken mit Ziel-Linie, Ø kcal/Eiweiß, Bilanz, Nährstoff-Verteilung, alle Tage |
+| Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Makros, Wasser, BMI, Gewichtsverlauf |
+| Mehr | Foto-Modell laden, gelernte Lebensmittel, Sicherung (JSON, mit/ohne Fotos), CSV, eigene API |
+
 ### So erkennt die App Essen (kostenlos, alles auf dem Handy)
 
 | Weg | Wie | Genauigkeit | Kosten |
@@ -34,7 +41,7 @@ npx wrangler secret put APP_TOKEN           # frei gewähltes Passwort für die 
 npx wrangler deploy
 ```
 
-Danach in der App unter **Einstellungen → KI-Schätzung** die Worker-URL und das App-Token eintragen.
+Danach in der App unter **Mehr → Erweitert: eigene API** die Worker-URL und das App-Token eintragen.
 
 Optional Tageslimit (Kostenbremse): KV-Namespace anlegen (`npx wrangler kv namespace create LIMIT`) und in `wrangler.toml` einkommentieren. `TAGESLIMIT` dort anpassen.
 

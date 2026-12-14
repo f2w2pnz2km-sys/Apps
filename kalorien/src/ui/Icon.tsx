@@ -1,0 +1,33 @@
+// Schlichte Linien-Icons (24×24, Strich 2), selbst gezeichnet
+const PFADE: Record<string, string> = {
+  heute: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5',
+  woche: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  ziele: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
+  mehr: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
+  kamera: 'M4 8h3l2-3h6l2 3h3v11H4V8Zm8 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  plus: 'M12 5v14M5 12h14',
+  links: 'M15 5l-7 7 7 7',
+  rechts: 'M9 5l7 7-7 7',
+  wasser: 'M12 3.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z',
+  barcode: 'M4 5v14M7 5v14M11 5v14M14 5v14M17 5v14M20 5v14',
+  bild: 'M4 5h16v14H4V5Zm0 11 5-5 4 4 2-2 5 5M15.5 9.5a1 1 0 1 0 0-.01',
+  stift: 'M4 20h4L19 9l-4-4L4 16v4Z',
+  funken: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
+  waage: 'M5 20h14l-1.5-12h-11L5 20Zm7-12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  flamme: 'M12 21c4 0 6.5-2.6 6.5-6.2 0-3.9-3.2-6.3-4.3-10.3-2.4 1.6-3.6 4-3.4 6.4-1-.6-1.8-1.7-2-3C7 9.6 5.5 12 5.5 14.8 5.5 18.4 8 21 12 21Z',
+  check: 'M5 12.5 10 17.5 19 7',
+  x: 'M6 6l12 12M18 6 6 18',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10v6m0-9.5v.5',
+  download: 'M12 4v11m-5-5 5 5 5-5M5 20h14',
+  upload: 'M12 20V9m-5 5 5-5 5 5M5 4h14',
+  muell: 'M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+}
+
+export default function Icon({ name, size = 22, className }: { name: keyof typeof PFADE | string; size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={PFADE[name] ?? ''} />
+    </svg>
+  )
+}

@@ -1,115 +1,165 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, datumKey, ladeEinstellungen, summe, wasserHinzu, MAHLZEIT_TYPEN } from '../db'
+import { db, datumKey, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
+import Icon from '../ui/Icon'
+import { fmt, tagVerschieben, tagTitel, tagUnterzeile } from '../ui/format'
 
-function Ring({ wert, ziel }: { wert: number; ziel: number }) {
-  const r = 52
+const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
+
+function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
+  const r = 74
   const u = 2 * Math.PI * r
-  const anteil = Math.min(1, ziel ? wert / ziel : 0)
-  const ueber = wert > ziel
+  const anteil = Math.min(1, ziel ? gegessen / ziel : 0)
+  const rest = Math.round(ziel - gegessen)
+  const ueber = rest < 0
   return (
-    <svg viewBox="0 0 120 120" className="ring">
-      <circle cx="60" cy="60" r={r} className="ring-bg" />
-      <circle
-        cx="60" cy="60" r={r}
-        className={ueber ? 'ring-fg ueber' : 'ring-fg'}
-        strokeDasharray={`${anteil * u} ${u}`}
-        transform="rotate(-90 60 60)"
-      />
-      <text x="60" y="56" textAnchor="middle" className="ring-zahl">{Math.round(wert)}</text>
-      <text x="60" y="76" textAnchor="middle" className="ring-label">von {ziel} kcal</text>
+    <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${fmt(gegessen)} von ${fmt(ziel)} kcal gegessen`}>
+      <circle cx="86" cy="86" r={r} className="ring-bg" strokeWidth="14" />
+      {anteil > 0 && (
+        <circle cx="86" cy="86" r={r} className={ueber ? 'ring-fg ueber' : 'ring-fg'} strokeWidth="14"
+          strokeDasharray={`${anteil * u} ${u}`} transform="rotate(-90 86 86)" />
+      )}
+      <text x="86" y="86" textAnchor="middle" className="ring-zahl">{fmt(Math.abs(rest))}</text>
+      <text x="86" y="108" textAnchor="middle" className="ring-label">{ueber ? 'kcal drüber' : 'kcal übrig'}</text>
     </svg>
   )
 }
 
-function Balken({ label, wert, ziel, einheit }: { label: string; wert: number; ziel: number; einheit: string }) {
+function Makro({ label, wert, ziel, farbe }: { label: string; wert: number; ziel: number; farbe: string }) {
   return (
-    <div className="balken">
-      <div className="balken-kopf">
-        <span>{label}</span>
-        <span>{Math.round(wert)} / {ziel} {einheit}</span>
+    <div>
+      <div className="makro-kopf"><span>{label}</span></div>
+      <div className="balken-bahn" role="meter" aria-label={label} aria-valuenow={Math.round(wert)} aria-valuemax={ziel}>
+        <div className="balken-fuell" style={{ width: `${Math.min(100, ziel ? (wert / ziel) * 100 : 0)}%`, background: farbe }} />
       </div>
-      <div className="balken-bahn">
-        <div className={wert > ziel ? 'balken-fuell ueber' : 'balken-fuell'} style={{ width: `${Math.min(100, ziel ? (wert / ziel) * 100 : 0)}%` }} />
-      </div>
+      <div className="makro-wert">{Math.round(wert)} <span className="klein">/ {ziel} g</span></div>
     </div>
   )
 }
 
-function tagVerschieben(tag: string, d: number) {
-  const [y, m, t] = tag.split('-').map(Number)
-  return datumKey(new Date(y, m - 1, t + d))
-}
-
-function tagTitel(tag: string) {
-  const heute = datumKey()
-  if (tag === heute) return 'Heute'
-  if (tag === tagVerschieben(heute, -1)) return 'Gestern'
-  const [y, m, t] = tag.split('-').map(Number)
-  return new Date(y, m - 1, t).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
-}
-
 export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: string) => void; geh: (a: Ansicht) => void }) {
-  const eintraege = useLiveQuery(() => db.eintraege.where('datum').equals(tag).sortBy('zeitpunkt'), [tag]) ?? []
+  const eintraege = useLiveQuery(() => db.eintraege.where('datum').equals(tag).sortBy('zeitpunkt'), [tag])
   const ziel = useLiveQuery(ladeEinstellungen)
   const wasser = useLiveQuery(() => db.wasser.get(tag), [tag])
-  if (!ziel) return null
+  if (!ziel || !eintraege) return null
   const s = summe(eintraege)
   const istHeute = tag === datumKey()
+  const rest = Math.round(ziel.kcal_ziel - s.kcal)
+  const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
+  const wasserMl = wasser?.ml ?? 0
+  const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / 250))
+
+  // Ein Satz, der sagt, was als Nächstes zählt
+  let tipp: { text: string; warn?: boolean } | undefined
+  if (!istHeute) {
+    tipp = eintraege.length
+      ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(ziel.kcal_ziel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
+      : { text: 'An diesem Tag ist nichts eingetragen. Über das + bei einer Mahlzeit kannst du nachtragen.' }
+  } else if (!eintraege.length) {
+    tipp = { text: `Dein Ziel heute: ${fmt(ziel.kcal_ziel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Tipp unten auf die Kamera.` }
+  } else if (rest < 0) {
+    tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Drama – über die Woche zählt der Schnitt.`, warn: true }
+  } else if (eiweissRest > 25) {
+    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Beim Eiweiß fehlen ${eiweissRest} g – z. B. Skyr, Quark, Hähnchen oder Eier.` }
+  } else {
+    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Eiweiß ist ${eiweissRest <= 0 ? 'geschafft' : 'fast geschafft'} 💪` }
+  }
 
   return (
     <section>
       <header className="tag-kopf">
-        <button className="pfeil" onClick={() => setTag(tagVerschieben(tag, -1))}>‹</button>
+        <button className="pfeil" aria-label="Vorheriger Tag" onClick={() => setTag(tagVerschieben(tag, -1))}><Icon name="links" /></button>
         <h1>{tagTitel(tag)}</h1>
-        <button className="pfeil" disabled={istHeute} onClick={() => setTag(tagVerschieben(tag, 1))}>›</button>
+        <button className="pfeil" aria-label="Nächster Tag" disabled={istHeute} onClick={() => setTag(tagVerschieben(tag, 1))}><Icon name="rechts" /></button>
       </header>
+      <p className="unterzeile" style={{ textAlign: 'center' }}>{tagUnterzeile(tag)}</p>
 
-      <div className="karte uebersicht">
-        <Ring wert={s.kcal} ziel={ziel.kcal_ziel} />
-        <div className="makros">
-          <Balken label="Eiweiß" wert={s.eiweiss_g} ziel={ziel.eiweiss_ziel_g} einheit="g" />
-          <Balken label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={ziel.kohlenhydrate_ziel_g} einheit="g" />
-          <Balken label="Fett" wert={s.fett_g} ziel={ziel.fett_ziel_g} einheit="g" />
+      {!ziel.profil_fertig && (
+        <div className="karte profil-banner">
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Dein Bedarf fehlt noch</h2>
+            <div className="klein">Größe, Gewicht, Alter und Aktivität eintragen – dann rechnet die App deine Ziele aus.</div>
+          </div>
+          <button onClick={() => geh({ screen: 'ziele' })}>Los</button>
         </div>
-      </div>
-
-      <div className="karte wasser">
-        <div>
-          <div className="wasser-zahl">💧 {((wasser?.ml ?? 0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} l</div>
-          <div className="klein">Ziel {(ziel.wasser_ziel_ml / 1000).toLocaleString('de-DE')} l</div>
-        </div>
-        <div className="wasser-knoepfe">
-          <button className="sekundaer" onClick={() => wasserHinzu(-250, tag)} disabled={!wasser?.ml}>−</button>
-          <button onClick={() => wasserHinzu(250, tag)}>+250 ml</button>
-        </div>
-      </div>
-
-      {eintraege.length === 0 && (
-        <p className="leer">Noch nichts eingetragen. Tipp unten auf 📷.</p>
       )}
 
-      {MAHLZEIT_TYPEN.map((typ) => {
-        const liste = eintraege.filter((e) => e.typ === typ)
-        if (!liste.length) return null
-        return (
-          <div key={typ} className="gruppe">
-            <h2>{typ} <span className="klein">{Math.round(summe(liste).kcal)} kcal</span></h2>
-            <div className="kacheln">
-              {liste.map((e) => (
-                <button key={e.id} className="kachel" onClick={() => geh({ screen: 'bearbeiten', id: e.id! })}>
-                  <FotoBild fotoId={e.fotoId} className="kachel-foto" />
-                  <div className="kachel-text">
-                    <div className="kachel-name">{e.name}</div>
-                    <div className="klein">
-                      {Math.round(e.kcal)} kcal · {new Date(e.zeitpunkt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
-                      {e.quelle === 'KI' && !e.korrigiert ? ' · KI' : ''}
-                    </div>
-                  </div>
-                </button>
-              ))}
+      {tipp && (
+        <div className={tipp.warn ? 'tipp warn' : 'tipp'}>
+          <Icon name={tipp.warn ? 'info' : 'funken'} size={20} />
+          <span>{tipp.text}</span>
+        </div>
+      )}
+
+      <div className="karte">
+        <div className="bilanz">
+          <div className="bilanz-seite">
+            <div className="klein">Gegessen</div>
+            <div className="kpi-wert">{fmt(s.kcal)}</div>
+          </div>
+          <Ring gegessen={s.kcal} ziel={ziel.kcal_ziel} />
+          <div className="bilanz-seite">
+            <div className="klein">Ziel</div>
+            <div className="kpi-wert">{fmt(ziel.kcal_ziel)}</div>
+          </div>
+        </div>
+        <div className="makros">
+          <Makro label="Eiweiß" wert={s.eiweiss_g} ziel={ziel.eiweiss_ziel_g} farbe="var(--eiweiss)" />
+          <Makro label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={ziel.kohlenhydrate_ziel_g} farbe="var(--kh)" />
+          <Makro label="Fett" wert={s.fett_g} ziel={ziel.fett_ziel_g} farbe="var(--fett)" />
+        </div>
+      </div>
+
+      <div className="karte">
+        <div className="wasser">
+          <div className="wasser-info">
+            <div className="wasser-icon"><Icon name="wasser" /></div>
+            <div>
+              <div className="wasser-zahl">{fmt(wasserMl / 1000, 2)} l</div>
+              <div className="klein">von {fmt(ziel.wasser_ziel_ml / 1000, 1)} l Wasser</div>
             </div>
+          </div>
+          <div className="wasser-knoepfe">
+            <button className="sekundaer rund" aria-label="250 ml abziehen" onClick={() => wasserHinzu(-250, tag)} disabled={!wasserMl}>−</button>
+            <button onClick={() => wasserHinzu(250, tag)}>+ Glas</button>
+          </div>
+        </div>
+        <div className="wasser-glaeser" aria-hidden="true">
+          {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(wasserMl / 250) ? 'voll' : ''} />)}
+        </div>
+      </div>
+
+      {MAHLZEITEN.map((typ) => {
+        const liste = eintraege.filter((e) => e.typ === typ)
+        if (typ === 'Getränk' && !liste.length) return null
+        const k = Math.round(summe(liste).kcal)
+        return (
+          <div key={typ} className="karte mahlzeit">
+            <div className="mahlzeit-kopf">
+              <div>
+                <h3>{typ}</h3>
+                <div className="klein">{liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
+              </div>
+              <button aria-label={`${typ} hinzufügen`} onClick={() => geh({ screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
+            </div>
+            {liste.length > 0 && (
+              <div className="eintraege">
+                {liste.map((e) => (
+                  <button key={e.id} className="eintrag" onClick={() => geh({ screen: 'bearbeiten', id: e.id! })}>
+                    <FotoBild fotoId={e.fotoId} className="eintrag-foto" />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="eintrag-name">{e.name}</div>
+                      <div className="klein">
+                        {new Date(e.zeitpunkt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+                        {' · '}E {Math.round(e.eiweiss_g)} · KH {Math.round(e.kohlenhydrate_g)} · F {Math.round(e.fett_g)}
+                      </div>
+                    </div>
+                    <div className="eintrag-kcal">{fmt(e.kcal)}<div className="klein">kcal</div></div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )
       })}

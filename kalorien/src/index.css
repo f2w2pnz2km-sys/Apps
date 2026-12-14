@@ -1,0 +1,103 @@
+:root {
+  --bg: #f4f5f7; --karte: #fff; --text: #111827; --leise: #6b7280; --linie: #e5e7eb;
+  --gruen: #16a34a; --rot: #dc2626; --gelb: #d97706; --akzent: #16a34a;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text); background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b0f17; --karte: #151b26; --text: #f3f4f6; --leise: #9ca3af; --linie: #263042; --gruen: #22c55e; --akzent: #22c55e; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { max-width: 560px; margin: 0 auto; min-height: 100dvh; }
+main { padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 96px); }
+h1 { font-size: 1.5rem; margin: 6px 0 14px; }
+h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.klein { font-size: .82rem; color: var(--leise); font-weight: normal; }
+.leer { color: var(--leise); text-align: center; padding: 24px 0; }
+.fehler { color: var(--rot); }
+.karte { background: var(--karte); border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px #0000000f; }
+
+button, .btn {
+  font: inherit; border: 0; border-radius: 14px; padding: 12px 16px; min-height: 48px;
+  background: var(--akzent); color: #fff; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+button:disabled { opacity: .45; }
+button.sekundaer, .btn.sekundaer { background: var(--linie); color: var(--text); }
+button.gefahr { background: transparent; color: var(--rot); border: 2px solid var(--rot); }
+button.gross { width: 100%; font-size: 1.1rem; min-height: 56px; }
+.klein-btn { min-height: 36px; padding: 6px 12px; font-size: .85rem; }
+.aktionen { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.hinweis { text-align: center; }
+
+.feld { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; color: var(--leise); margin-bottom: 12px; }
+input, textarea {
+  font: inherit; font-size: 1rem; color: var(--text); background: var(--bg);
+  border: 1px solid var(--linie); border-radius: 12px; padding: 12px; width: 100%;
+}
+textarea { resize: vertical; }
+.raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.raster .feld { margin-bottom: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+.chip { background: var(--linie); color: var(--text); min-height: 40px; padding: 8px 14px; border-radius: 999px; font-weight: 500; }
+.chip.aktiv { background: var(--akzent); color: #fff; }
+.chip.statisch { display: inline-block; min-height: 0; font-size: .85rem; padding: 6px 12px; }
+.ml-feld { width: 90px; }
+
+.tag-kopf { display: flex; align-items: center; justify-content: space-between; }
+.tag-kopf h1 { margin: 6px 0 14px; }
+.pfeil { background: transparent; color: var(--text); font-size: 1.8rem; min-width: 48px; padding: 0; }
+
+.uebersicht { display: flex; gap: 16px; align-items: center; }
+.ring { width: 130px; flex: none; }
+.ring-bg { fill: none; stroke: var(--linie); stroke-width: 12; }
+.ring-fg { fill: none; stroke: var(--gruen); stroke-width: 12; stroke-linecap: round; transition: stroke-dasharray .4s; }
+.ring-fg.ueber { stroke: var(--rot); }
+.ring-zahl { font-size: 24px; font-weight: 700; fill: var(--text); }
+.ring-label { font-size: 10px; fill: var(--leise); }
+.makros { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.balken-kopf { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: 4px; gap: 6px; }
+.balken-kopf span:last-child { color: var(--leise); white-space: nowrap; }
+.balken-bahn { height: 8px; background: var(--linie); border-radius: 99px; overflow: hidden; }
+.balken-fuell { height: 100%; background: var(--gruen); border-radius: 99px; }
+.balken-fuell.ueber { background: var(--rot); }
+
+.wasser { display: flex; justify-content: space-between; align-items: center; }
+.wasser-zahl { font-size: 1.25rem; font-weight: 700; }
+.wasser-knoepfe { display: flex; gap: 8px; }
+.wasser-knoepfe button { background: #0ea5e9; }
+.wasser-knoepfe button.sekundaer { background: var(--linie); min-width: 48px; }
+
+.gruppe { margin-bottom: 14px; }
+.kacheln { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.kachel { flex-direction: column; align-items: stretch; padding: 0; background: var(--karte); color: var(--text); overflow: hidden; text-align: left; font-weight: normal; gap: 0; }
+.kachel-foto, .foto-leer.kachel-foto { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+.foto-leer { display: flex; align-items: center; justify-content: center; background: var(--linie); font-size: 2rem; }
+.kachel-text { padding: 8px 10px 10px; }
+.kachel-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.foto-wahl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.foto-wahl .btn { min-height: 96px; font-size: 1.05rem; }
+.foto-gross-wrap { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.foto-gross { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; display: block; margin-bottom: 10px; }
+.sicherheit { font-size: .85rem; padding: 8px 12px; border-radius: 10px; margin-bottom: 8px; background: var(--linie); }
+.s-hoch { background: #16a34a22; } .s-mittel { background: #d9770622; } .s-niedrig { background: #dc262622; }
+.rueckfrage { background: #d9770622; padding: 10px 12px; border-radius: 10px; margin: 0 0 8px; }
+
+.liste { display: flex; flex-direction: column; gap: 8px; }
+.zeile { background: var(--karte); color: var(--text); font-weight: normal; display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; text-align: left; }
+.zeile-wert { text-align: right; font-weight: 600; }
+
+.leiste {
+  position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 80px 2fr; justify-items: center; align-items: center;
+  max-width: 560px; margin: 0 auto;
+  background: var(--karte); border-top: 1px solid var(--linie);
+  padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
+}
+.leiste button { flex-direction: column; gap: 2px; background: transparent; color: var(--leise); font-size: .72rem; font-weight: 500; min-width: 72px; padding: 4px; }
+.leiste button span { font-size: 1.3rem; }
+.leiste button.aktiv { color: var(--akzent); }
+.leiste .kamera { background: var(--akzent); color: #fff; width: 64px; height: 64px; border-radius: 50%; font-size: 1.7rem; margin-top: -28px; box-shadow: 0 4px 12px #0000003a; min-width: 64px; }

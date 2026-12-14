@@ -1,0 +1,23 @@
+name = "snapkcal-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Modell für die Schätzung
+MODEL = "claude-opus-5-5"
+# Max. Schätzungen pro Tag (Kostenbremse). Greift nur mit KV-Binding LIMIT.
+TAGESLIMIT = "60"
+# Erlaubte Herkunft der App (GitHub Pages)
+ERLAUBTE_ORIGIN = "https://f2w2pnz2km-sys.github.io"
+
+# Optional: Tageslimit über KV. Anlegen mit
+#   npx wrangler kv namespace create LIMIT
+# und die ausgegebene id hier eintragen, dann die zwei Zeilen einkommentieren:
+# [[kv_namespaces]]
+# binding = "LIMIT"
+# id = "<id>"
+
+# Geheimnisse NICHT hier eintragen, sondern per:
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put APP_TOKEN

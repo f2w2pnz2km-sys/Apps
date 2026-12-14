@@ -8,22 +8,20 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 - Live: https://f2w2pnz2km-sys.github.io/Apps/kalorien/ (großes A!)
 - Lokal starten: `cd kalorien && npm install && npm run dev`
 
-### Stand (MVP, Roadmap-Schritte 1–3)
+### So erkennt die App Essen (kostenlos, alles auf dem Handy)
 
-| Bereich | Status |
-|---|---|
-| PWA, installierbar, offline | fertig |
-| Heute: kcal-Ring, Makro-Balken, Wasser (+250 ml), Einträge als Foto-Kacheln | fertig |
-| Erfassen: Kamera/Galerie, Text, Mahlzeit-Typ, ml-Schnellwahl bei Getränken | fertig |
-| Prüfen: editierbare Werte, Portion ½×–2×, Zeitpunkt nachtragen | fertig |
-| Bearbeiten/Löschen, Verlauf pro Tag, Tagesziele | fertig |
-| CSV-Export, alle Daten löschen | fertig |
-| KI-Schätzung über Cloudflare Worker (`kalorien-proxy/`) | Code fertig, Deploy durch dich |
-| Favoriten, Barcode, Wochen-Diagramm | v1.1 |
+| Weg | Wie | Genauigkeit | Kosten |
+|---|---|---|---|
+| **Text** | „2 Brötchen mit Käse, große Cola“ → Lebensmittel, Mengen, Größen werden erkannt und mit der eingebauten Nährwert-Datenbank (~190 Lebensmittel, Richtwerte pro 100 g) gerechnet | gut, wenn Menge angegeben | 0 € |
+| **Foto** | CLIP-Bildmodell läuft im Browser (einmalig ~150 MB laden), schlägt die wahrscheinlichsten Lebensmittel vor | erkennt *was*, nicht *wie viel* | 0 € |
+| **Barcode** | Foto vom Strichcode → Open Food Facts | sehr gut (Herstellerangaben) | 0 € |
+| **Gelernt** | Jeder gespeicherte Eintrag wird gemerkt, Korrekturen gelten beim nächsten Mal | so gut wie deine Korrektur | 0 € |
+| **Claude-App** | Anfrage + Foto per Teilen-Menü an die Claude-App, Antwort zurück einfügen | am genauesten | im Abo enthalten |
+| API (optional) | eigener Cloudflare Worker mit API-Schlüssel | sehr gut | pro Anfrage |
 
-Fotos werden vor dem Speichern/Upload auf max. 1024 px verkleinert und neu kodiert – dabei fallen EXIF/GPS-Daten weg.
+Code: `kalorien/src/erkennung/` (`lebensmittel.ts` Datenbank, `text.ts` Text-Erkenner, `foto.ts` Bilderkennung, `barcode.ts`).
 
-## KI-Proxy (`kalorien-proxy/`)
+## Optional: KI-Proxy (`kalorien-proxy/`, kostenpflichtig)
 
 Kleiner Cloudflare Worker, der den Anthropic-API-Schlüssel geheim hält. Der Schlüssel kommt **nie** ins Repo.
 

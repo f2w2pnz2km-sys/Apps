@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { allesLoeschen, db, ladeEinstellungen, type Einstellungen } from '../db'
+import { modellLaden, modellWarSchonGeladen } from '../erkennung/foto'
 
 async function csvExport() {
   const kopf = ['datum', 'uhrzeit', 'typ', 'name', 'beschreibung', 'gramm', 'ml', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'quelle', 'ki_sicherheit', 'korrigiert']
@@ -26,6 +28,8 @@ async function csvExport() {
 export default function EinstellungenScreen() {
   const [e, setE] = useState<Einstellungen>()
   const [gespeichert, setGespeichert] = useState(false)
+  const [fotoStatus, setFotoStatus] = useState(modellWarSchonGeladen() ? 'Bereit (offline verfügbar)' : 'Noch nicht geladen')
+  const favs = useLiveQuery(() => db.favoriten.orderBy('anzahl').reverse().toArray(), []) ?? []
   useEffect(() => {
     ladeEinstellungen().then(setE)
   }, [])
@@ -60,8 +64,34 @@ export default function EinstellungenScreen() {
       </div>
 
       <div className="karte">
-        <h2>KI-Schätzung</h2>
-        <p className="klein">Adresse deines Cloudflare Workers und das App-Token, das du dort als <code>APP_TOKEN</code> hinterlegt hast. Bleibt nur auf diesem Gerät.</p>
+        <h2>Foto-Erkennung</h2>
+        <p className="klein">Läuft komplett auf deinem Handy – kostenlos, ohne Konto. Das Modell wird einmalig geladen (ca. 150 MB, am besten im WLAN) und danach offline genutzt.</p>
+        <p className="klein"><b>Status:</b> {fotoStatus}</p>
+        <button className="sekundaer voll" onClick={() => {
+          setFotoStatus('Starte …')
+          modellLaden(({ phase, prozent }) => setFotoStatus(prozent !== undefined && prozent < 100 ? `${phase} … ${prozent} %` : phase))
+            .then(() => setFotoStatus('Bereit (offline verfügbar)'))
+            .catch((err) => setFotoStatus(`Fehler: ${err instanceof Error ? err.message : err}`))
+        }}>Jetzt laden / prüfen</button>
+      </div>
+
+      <div className="karte">
+        <h2>Gelernte Lebensmittel ({favs.length})</h2>
+        <p className="klein">Alles, was du speicherst, merkt sich die App mit deinen Werten. Beim nächsten Mal reicht der Name.</p>
+        <div className="liste">
+          {favs.slice(0, 50).map((f) => (
+            <div key={f.id} className="komp">
+              <div className="komp-name">{f.name}<div className="klein">{f.kcal} kcal · {f.menge} {f.einheit} · {f.anzahl}×</div></div>
+              <span />
+              <button className="komp-weg" aria-label="Vergessen" onClick={() => db.favoriten.delete(f.id!)}>×</button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <details className="karte">
+        <summary><b>Erweitert: KI über eigene API (kostenpflichtig, optional)</b></summary>
+        <p className="klein">Nur nötig, wenn du statt der Claude-App einen eigenen Cloudflare Worker mit API-Schlüssel nutzen willst (kostet pro Anfrage). Adresse und <code>APP_TOKEN</code> bleiben nur auf diesem Gerät.</p>
         <label className="feld">
           Worker-URL
           <input type="url" placeholder="https://snapkcal-proxy.<name>.workers.dev" value={e.proxy_url}
@@ -72,7 +102,7 @@ export default function EinstellungenScreen() {
           <input type="password" value={e.proxy_token}
             onChange={(ev) => { setE({ ...e, proxy_token: ev.target.value.trim() }); setGespeichert(false) }} />
         </label>
-      </div>
+      </details>
 
       <div className="aktionen">
         <button className="gross" onClick={speichern}>{gespeichert ? '✓ Gespeichert' : 'Speichern'}</button>
@@ -86,7 +116,7 @@ export default function EinstellungenScreen() {
             if (confirm('Wirklich alle Einträge, Fotos und Wasserdaten löschen?')) await allesLoeschen()
           }}>Alle Daten löschen</button>
         </div>
-        <p className="klein">Alle Daten liegen nur lokal auf diesem Gerät. Nur Foto und Text gehen zur Schätzung kurz an die KI.</p>
+        <p className="klein">Alle Daten liegen nur lokal auf diesem Gerät. Foto- und Text-Erkennung laufen auf dem Handy. Nur wenn du „Claude-App“ nutzt, teilst du Foto und Text selbst mit Claude; beim Barcode geht nur die Nummer an Open Food Facts.</p>
       </div>
     </section>
   )

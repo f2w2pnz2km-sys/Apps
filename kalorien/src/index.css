@@ -101,3 +101,25 @@ textarea { resize: vertical; }
 .leiste button span { font-size: 1.3rem; }
 .leiste button.aktiv { color: var(--akzent); }
 .leiste .kamera { background: var(--akzent); color: #fff; width: 64px; height: 64px; border-radius: 50%; font-size: 1.7rem; margin-top: -28px; box-shadow: 0 4px 12px #0000003a; min-width: 64px; }
+
+/* Erkennung */
+.foto-wahl.drei { grid-template-columns: 1fr 1fr 1fr; }
+.foto-wahl.drei .btn, .foto-wahl.drei button { min-height: 88px; font-size: .95rem; flex-direction: column; }
+button.voll, .btn.voll { width: 100%; margin-top: 10px; }
+.erkannt { border: 1px solid var(--linie); border-radius: 12px; padding: 6px 12px; margin: 4px 0 8px; }
+.erkannt-zeile { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linie); }
+.erkannt-zeile.enthalten { opacity: .55; }
+.erkannt-zeile.unbekannt { color: var(--gelb); }
+.erkannt-summe { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0 4px; font-weight: 700; font-size: 1.1rem; gap: 8px; flex-wrap: wrap; }
+.komponenten { display: flex; flex-direction: column; gap: 6px; }
+.komp { display: grid; grid-template-columns: 1fr auto 40px; gap: 8px; align-items: center; color: var(--text); font-size: 1rem; }
+.komp.enthalten { opacity: .55; }
+.komp-menge { display: flex; align-items: center; gap: 4px; }
+.komp-menge input { width: 84px; padding: 8px; text-align: right; }
+.komp-menge span { color: var(--leise); font-size: .85rem; }
+.komp-weg { background: transparent; color: var(--leise); min-height: 40px; padding: 0; font-size: 1.4rem; }
+.plus-zeile { display: flex; gap: 8px; margin-top: 8px; }
+.plus-zeile button { flex: none; min-width: 56px; }
+.schritte { margin: 0 0 10px; padding-left: 20px; line-height: 1.5; }
+.s-keine { background: var(--linie); }
+.karte textarea + .aktionen { margin-top: 10px; }

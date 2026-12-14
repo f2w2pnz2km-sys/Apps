@@ -9,6 +9,19 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // Die große Bilderkennungs-Bibliothek wird erst bei Bedarf geladen
+        globIgnores: ['**/transformers*.js', '**/ort*.wasm', '**/*.wasm'],
+        maximumFileSizeToCacheInBytes: 3_000_000,
+        runtimeCaching: [
+          {
+            // Bilderkennung: Bibliothek beim ersten Gebrauch speichern → danach offline
+            urlPattern: ({ url }) => url.pathname.includes('/assets/') && /\.(wasm|js|mjs)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'snapkcal-erkennung', expiration: { maxEntries: 20 } },
+          },
+        ],
+      },
       includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'SnapKcal – Kalorien-Tracker',

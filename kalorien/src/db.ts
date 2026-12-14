@@ -1,8 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Komponente } from './erkennung/text'
+import type { Lebensmittel } from './erkennung/lebensmittel'
+import { norm } from './erkennung/text'
 
 export type MahlzeitTyp = 'Frühstück' | 'Mittag' | 'Abend' | 'Snack' | 'Getränk'
 export const MAHLZEIT_TYPEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
-export type Quelle = 'KI' | 'Favorit' | 'Barcode' | 'manuell'
+export type Quelle = 'Erkennung' | 'Claude' | 'KI' | 'Favorit' | 'Barcode' | 'manuell'
 export type Sicherheit = 'hoch' | 'mittel' | 'niedrig'
 
 export interface Eintrag {
@@ -23,6 +26,24 @@ export interface Eintrag {
   ki_sicherheit?: Sicherheit
   korrigiert: boolean
   ki_roh?: string // rohe KI-Antwort
+  komponenten?: Komponente[]
+}
+
+/** Gelernte Lebensmittel: jeder gespeicherte Eintrag wird gemerkt,
+ *  Korrekturen überschreiben die Datenbank-Werte beim nächsten Mal. */
+export interface Favorit {
+  id?: number
+  schluessel: string // normalisierter Name
+  name: string
+  menge: number // g bzw. ml, auf die sich die Werte beziehen
+  einheit: 'g' | 'ml'
+  kcal: number
+  eiweiss_g: number
+  kohlenhydrate_g: number
+  fett_g: number
+  typ: MahlzeitTyp
+  anzahl: number
+  zuletzt: number
 }
 
 export interface Foto {
@@ -62,6 +83,7 @@ export const db = new Dexie('snapkcal') as Dexie & {
   fotos: EntityTable<Foto, 'id'>
   wasser: EntityTable<Wasser, 'datum'>
   einstellungen: EntityTable<Einstellungen, 'id'>
+  favoriten: EntityTable<Favorit, 'id'>
 }
 
 db.version(1).stores({
@@ -70,6 +92,32 @@ db.version(1).stores({
   wasser: 'datum',
   einstellungen: 'id',
 })
+db.version(2).stores({
+  favoriten: '++id, &schluessel, anzahl, zuletzt',
+})
+
+export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
+  const schluessel = norm(e.name)
+  if (!schluessel || e.kcal <= 0) return
+  const menge = e.ml ?? e.gramm ?? 100
+  await db.transaction('rw', db.favoriten, async () => {
+    const alt = await db.favoriten.where('schluessel').equals(schluessel).first()
+    await db.favoriten.put({
+      ...(alt?.id !== undefined ? { id: alt.id } : {}), schluessel, name: e.name, menge, einheit: e.ml ? 'ml' : 'g',
+      kcal: e.kcal, eiweiss_g: e.eiweiss_g, kohlenhydrate_g: e.kohlenhydrate_g, fett_g: e.fett_g,
+      typ: e.typ, anzahl: (alt?.anzahl ?? 0) + 1, zuletzt: Date.now(),
+    })
+  })
+}
+
+export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
+  const k = 100 / (f.menge || 100)
+  return {
+    id: `fav:${f.id}`, name: f.name, syn: [], clip: '',
+    kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
+    portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
+  }
+}
 
 export function datumKey(d: Date | number = new Date()): string {
   const x = new Date(d)

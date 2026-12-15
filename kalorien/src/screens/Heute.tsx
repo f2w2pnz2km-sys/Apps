@@ -220,8 +220,12 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
       </div>
 
       {MAHLZEITEN.map((typ) => {
-        const liste = eintraege.filter((e) => e.typ === typ)
-        if (typ === 'Getränk' && !liste.length) return null
+        const trinken = typ === 'Getränk'
+        const alle = eintraege.filter((e) => e.typ === typ)
+        // Getränk: Wasser als ein Block zusammenfassen, andere Getränke einzeln
+        const liste = trinken ? alle.filter((e) => !istWasserEintrag(e)) : alle
+        const wasserAnzahl = alle.length - liste.length
+        if (trinken && !alle.length && !wasserMl) return null
         const k = Math.round(summe(liste).kcal)
         const gesternListe = vortag.filter((e) => e.typ === typ)
         return (
@@ -229,11 +233,11 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             <div className="mahlzeit-kopf">
               <div>
                 <h3>{typ}</h3>
-                <div className="klein">{liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
+                <div className="klein">{trinken ? `${fmt(getrunken / 1000, 2)} l getrunken · ${fmt(k)} kcal` : liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
               </div>
               <button aria-label={`${typ} hinzufügen`} onClick={() => geh(typ === 'Getränk' ? { screen: 'trinken' } : { screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
             </div>
-            {!liste.length && gesternListe.length > 0 && (
+            {!alle.length && !trinken && gesternListe.length > 0 && (
               <button className="wie-gestern" onClick={async () => {
                 const n = await eintraegeKopieren(gesternListe, tag)
                 toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} vom Vortag übernommen`)
@@ -241,8 +245,18 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
                 <Icon name="plus" size={16} /> Wie am Vortag: {gesternListe.map((e) => e.name).join(', ').slice(0, 40)} · {fmt(summe(gesternListe).kcal)} kcal
               </button>
             )}
-            {liste.length > 0 && (
+            {(liste.length > 0 || (trinken && wasserMl > 0)) && (
               <div className="eintraege">
+                {trinken && wasserMl > 0 && (
+                  <button className="eintrag" onClick={() => geh({ screen: 'trinken' })}>
+                    <div className="eintrag-foto wasser-block"><Icon name="wasser" size={22} /></div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="eintrag-name">Wasser · {fmt(wasserMl / 1000, 2)} l</div>
+                      <div className="klein">{wasserAnzahl ? `${wasserAnzahl}× eingetragen` : 'getrunken'}</div>
+                    </div>
+                    <div className="eintrag-kcal">0<div className="klein">kcal</div></div>
+                  </button>
+                )}
                 {liste.map((e) => (
                   <button key={e.id} className="eintrag" onClick={() => geh({ screen: 'bearbeiten', id: e.id! })}>
                     <FotoBild fotoId={e.fotoId} className="eintrag-foto" />
@@ -250,6 +264,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
                       <div className="eintrag-name">{e.name}</div>
                       <div className="klein">
                         {new Date(e.zeitpunkt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+                        {e.ml ? ` · ${fmt(e.ml / 1000, 2)} l` : ''}
                         {' · '}E {Math.round(e.eiweiss_g)} · KH {Math.round(e.kohlenhydrate_g)} · F {Math.round(e.fett_g)}
                       </div>
                     </div>

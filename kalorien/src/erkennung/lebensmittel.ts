@@ -26,6 +26,8 @@ export interface Lebensmittel {
   portionen?: { name: string; g: number }[]
   /** Gruppe in der Datenbank (Obst, Gerichte …) */
   kategorie?: string
+  /** Mikronährstoffe pro 100 g/ml (Richtwerte) */
+  mikro?: Mikro
 }
 
 import { GRUND } from './daten/grund'
@@ -33,6 +35,10 @@ import { GERICHTE } from './daten/gerichte'
 import { SNACKS } from './daten/snacks'
 import { MEHR } from './daten/mehr'
 import { GETRAENKE } from './daten/getraenke'
+import { MIKRO_GRUND } from './daten/mikroGrund'
+import { MIKRO_GERICHTE } from './daten/mikroGerichte'
+import { MIKRO_MEHR } from './daten/mikroMehr'
+import { mikroDatenLesen, type Mikro } from '../mikro'
 
 type Zeile = [
   id: string, name: string, syn: string, clip: string,
@@ -320,14 +326,19 @@ const BASIS_PORTIONEN: Record<string, string> = {
   apfel: 'kleiner=130/großer=230', ei: 'Größe M=55/Größe L=65', kuchen: 'Stück=110', torte: 'Stück=130',
 }
 
-export const LEBENSMITTEL: Lebensmittel[] = [
+const ALLE: Lebensmittel[] = [
   ...BASIS,
   ...datenLesen(GRUND),
   ...datenLesen(GERICHTE),
   ...datenLesen(SNACKS),
   ...datenLesen(MEHR),
   ...datenLesen(GETRAENKE),
-].map((l) => {
+]
+const KH = new Map(ALLE.map((l) => [l.id, l.kh]))
+export const MIKRO_DATEN = mikroDatenLesen([MIKRO_GRUND, MIKRO_GERICHTE, MIKRO_MEHR].join('\n'), (id) => KH.get(id))
+
+export const LEBENSMITTEL: Lebensmittel[] = ALLE.map((l0) => {
+  const l = { ...l0, mikro: MIKRO_DATEN.get(l0.id) }
   const p = BASIS_PORTIONEN[l.id]
   if (!p || l.portionen) return l
   return { ...l, portionen: p.split('/').map((x) => { const [name, g] = x.split('='); return { name, g: Number(g) } }) }

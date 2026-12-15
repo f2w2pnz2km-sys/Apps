@@ -1,5 +1,6 @@
 // Text-Erkennung: „2 Brötchen mit Käse, große Cola“ → Lebensmittel + Mengen
 import { LEBENSMITTEL, type Lebensmittel } from './lebensmittel'
+import type { Mikro } from '../mikro'
 
 export interface Komponente {
   lmId: string
@@ -17,6 +18,8 @@ export interface Komponente {
   enthalten?: boolean
   /** Nährwerte pro 100 g/ml, damit sich die Menge später ändern lässt */
   pro100: { kcal: number; eiweiss: number; kh: number; fett: number }
+  /** Mikronährstoffe pro 100 g/ml (fehlt = unbekannt) */
+  mikro100?: Mikro
 }
 
 export interface TextErgebnis {
@@ -311,6 +314,7 @@ export function komponenteAus(lm: Lebensmittel, menge: number, explizit = true, 
     kcal: Math.round(lm.kcal * f), eiweiss_g: r(lm.eiweiss * f), kohlenhydrate_g: r(lm.kh * f), fett_g: r(lm.fett * f),
     explizit, enthalten,
     pro100: { kcal: lm.kcal, eiweiss: lm.eiweiss, kh: lm.kh, fett: lm.fett },
+    ...(lm.mikro ? { mikro100: lm.mikro } : {}),
   }
 }
 

@@ -42,3 +42,8 @@ export function kalenderwoche(tag: string): number {
   const jan4 = new Date(d.getFullYear(), 0, 4)
   return 1 + Math.round(((d.getTime() - jan4.getTime()) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7)
 }
+
+/** Mikronährstoff-Zahl: kleine Werte mit Nachkommastellen */
+export function mikroZahl(v: number) {
+  return v >= 100 ? fmt(v) : v >= 10 ? fmt(v, 1) : fmt(v, v >= 1 ? 1 : 2)
+}

@@ -1,5 +1,6 @@
 // Barcode → Open Food Facts (freie Lebensmitteldatenbank, kostenlos, kein Schlüssel)
 import type { Lebensmittel } from './lebensmittel'
+import { mikroAusOff } from '../mikro'
 
 export async function barcodeAusFoto(foto: Blob): Promise<string | undefined> {
   const { BarcodeDetector } = await import('barcode-detector/ponyfill')
@@ -48,6 +49,7 @@ export async function produktLaden(code: string): Promise<Lebensmittel> {
     id: `off:${sauber}`, name, syn: [], clip: '', getraenk,
     kcal: Math.round(kcal), eiweiss: zahl(n.proteins_100g), kh: zahl(n.carbohydrates_100g), fett: zahl(n.fat_100g),
     portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
+    mikro: mikroAusOff(n),
   }
 }
 
@@ -73,6 +75,7 @@ export async function produkteSuchen(text: string): Promise<Lebensmittel[]> {
       kcal: Math.round(kcal), eiweiss: zahl(n.proteins_100g), kh: zahl(n.carbohydrates_100g), fett: zahl(n.fat_100g),
       portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
       portionen: zahl(p.product_quantity) && zahl(p.product_quantity) !== portion ? [{ name: 'Packung', g: zahl(p.product_quantity) }] : undefined,
+      mikro: mikroAusOff(n),
     })
   }
   return liste

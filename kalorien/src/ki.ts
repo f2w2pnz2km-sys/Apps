@@ -1,5 +1,6 @@
 import type { Einstellungen, MahlzeitTyp, Sicherheit } from './db'
 import { zuBase64 } from './bild'
+import { mikroAusClaude, type Mikro } from './mikro'
 
 export interface Schaetzung {
   name: string
@@ -13,6 +14,7 @@ export interface Schaetzung {
   sicherheit: Sicherheit
   bestandteile: string[]
   rueckfrage: string | null
+  mikro?: Mikro
 }
 
 export async function schaetzen(
@@ -41,5 +43,6 @@ export async function schaetzen(
     }
     throw new Error(`KI-Fehler (${r.status}): ${msg}`)
   }
-  return { schaetzung: JSON.parse(roh) as Schaetzung, roh }
+  const s = JSON.parse(roh) as Schaetzung & { mikro?: unknown }
+  return { schaetzung: { ...s, mikro: mikroAusClaude(s.mikro) }, roh }
 }

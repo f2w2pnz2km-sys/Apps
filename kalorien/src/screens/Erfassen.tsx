@@ -263,7 +263,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
         name: s.name, portion: s.portion, gramm: s.gramm ?? undefined, ml: s.ml ?? undefined,
         kcal: s.kcal, eiweiss_g: s.eiweiss_g, kohlenhydrate_g: s.kohlenhydrate_g, fett_g: s.fett_g,
         quelle: 'Claude', ki_sicherheit: s.sicherheit, bestandteile: s.bestandteile,
-        rueckfrage: s.rueckfrage ?? undefined, ki_roh: t,
+        rueckfrage: s.rueckfrage ?? undefined, ki_roh: t, mikro: s.mikro,
       })
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e))
@@ -281,6 +281,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
         name: s.name, portion: s.portion, gramm: s.gramm ?? undefined, ml: s.ml ?? undefined,
         kcal: s.kcal, eiweiss_g: s.eiweiss_g, kohlenhydrate_g: s.kohlenhydrate_g, fett_g: s.fett_g,
         quelle: 'KI', ki_sicherheit: s.sicherheit, bestandteile: s.bestandteile, rueckfrage: s.rueckfrage ?? undefined, ki_roh: roh,
+        mikro: s.mikro,
       })
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e))

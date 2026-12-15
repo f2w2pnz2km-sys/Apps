@@ -14,6 +14,7 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 | Verlauf | 7 / 30 Tage: Balken mit Ziel-Linie, Ø kcal/Eiweiß, Bilanz, Nährstoff-Verteilung, alle Tage |
 | Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Makros, Wasser, BMI, Gewichtsverlauf |
 | Mehr | Hell/Dunkel, Kalender-Erinnerungen (.ics), Foto-Modell, gelernte Lebensmittel, Sicherung (JSON), CSV, eigene API |
+| Nährstoffe | Karte mit kcal/Makros antippen → Makros + 18 Mikronährstoffe (Ballaststoffe, Zucker, Salz, Mineralstoffe, Vitamine) mit Tagesziel (DGE, nach Geschlecht) und „woher kam's“ |
 | Extras | Serie (Tage in Folge), „Wie am Vortag“, „Heute nochmal essen“, größte Kalorienquellen, echter Verbrauch aus Gewicht + Essen, Profil per Link (unter Ziele → „Link kopieren“) |
 
 ### So erkennt die App Essen (kostenlos, alles auf dem Handy)

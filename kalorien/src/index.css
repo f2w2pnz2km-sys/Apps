@@ -449,3 +449,25 @@ body:has(.korb) .toast { bottom: calc(env(safe-area-inset-bottom) + 220px); }
 .koffein-zeile { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .85rem; color: var(--text-2); }
 .koffein-zeile b { color: var(--text); }
 .koffein-zeile .warn-text b { color: var(--warn); }
+
+/* ── Mikronährstoffe ─────────────────────────────────────────── */
+.karte.klickbar { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.karte.klickbar:active { transform: scale(.995); }
+.mikro-vorschau { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linie); font-size: .8rem; color: var(--text-2); }
+.mikro-vorschau b { color: var(--text); font-variant-numeric: tabular-nums; }
+.mikro-vorschau .warn-text b { color: var(--warn); }
+.mikro-mehr { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--akzent); font-weight: 650; }
+.mikro-gruppe { margin: 6px 0 16px; }
+.mikro-gruppe h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); margin: 0 0 8px; }
+.mikro-zeile { padding: 7px 0; }
+.mikro-kopf { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .9rem; margin-bottom: 5px; cursor: pointer; }
+.mikro-kopf:disabled { cursor: default; opacity: 1; color: inherit; }
+.mikro-name { font-weight: 600; color: var(--text); }
+.mikro-stern { color: var(--text-3); font-weight: 500; }
+.mikro-wert { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.mikro-zeile .balken-bahn { height: 6px; }
+.balken-fuell.voll { background: var(--akzent); }
+.mikro-quellen { margin-top: 6px; line-height: 1.45; }
+.mikro-fuss { margin-top: 10px; line-height: 1.45; color: var(--text-3); }
+details.mikro-details { margin-top: 10px; }
+details.mikro-details > summary { cursor: pointer; font-weight: 600; font-size: .9rem; padding: 6px 0; color: var(--text-2); }

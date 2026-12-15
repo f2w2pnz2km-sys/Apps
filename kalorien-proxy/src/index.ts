@@ -25,12 +25,18 @@ Du bekommst ein Foto und/oder eine kurze deutsche Beschreibung, dazu den Mahlzei
 - "bestandteile": die Hauptkomponenten, kurz und auf Deutsch.
 - Bei Getränken "ml" setzen (vorgegebene Menge übernehmen, falls angegeben), "gramm" null. Bei Essen "gramm" schätzen, "ml" null.
 - Ist auf dem Foto kein Essen oder Getränk zu erkennen und gibt es keinen Text, gib kcal 0, sicherheit "niedrig" und eine passende rueckfrage zurück.
+- "mikro": geschätzte Mikronährstoffe für die ganze Portion; die Einheit steht im Feldnamen (_ug = Mikrogramm, Vitamin A als Retinol-Äquivalent). Zucker = enthaltener Zucker gesamt. Ist ein Wert nicht sinnvoll schätzbar, null.
 Alle Zahlen sind Schätzwerte; kcal als ganze Zahl, Makros in Gramm mit höchstens einer Nachkommastelle.`
+
+const MIKRO_FELDER = [
+  'ballaststoffe_g', 'zucker_g', 'salz_g', 'kalium_mg', 'calcium_mg', 'magnesium_mg', 'eisen_mg', 'zink_mg', 'jod_ug',
+  'vitamin_a_ug', 'vitamin_d_ug', 'vitamin_e_mg', 'vitamin_c_mg', 'vitamin_b1_mg', 'vitamin_b2_mg', 'vitamin_b6_mg', 'folat_ug', 'vitamin_b12_ug',
+] as const
 
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'portion', 'gramm', 'ml', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'sicherheit', 'bestandteile', 'rueckfrage'],
+  required: ['name', 'portion', 'gramm', 'ml', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'sicherheit', 'bestandteile', 'rueckfrage', 'mikro'],
   properties: {
     name: { type: 'string' },
     portion: { type: 'string' },
@@ -43,6 +49,12 @@ const SCHEMA = {
     sicherheit: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'] },
     bestandteile: { type: 'array', items: { type: 'string' } },
     rueckfrage: { type: ['string', 'null'] },
+    mikro: {
+      type: 'object',
+      additionalProperties: false,
+      required: [...MIKRO_FELDER],
+      properties: Object.fromEntries(MIKRO_FELDER.map((k) => [k, { type: ['number', 'null'] }])),
+    },
   },
 } as const
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  db, datumKey, eintraegeKopieren, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, MAHLZEIT_TYPEN,
+  db, datumKey, eintraegeKopieren, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, ladeEinstellungen, MAHLZEIT_TYPEN,
   type Eintrag, type MahlzeitTyp, type Quelle, type Sicherheit,
 } from '../db'
 import { baueIndex, mitMenge, summieren, textErkennen, type Komponente } from '../erkennung/text'
@@ -9,6 +9,11 @@ import { entwurfLoeschen } from '../claudeApp'
 import FotoBild, { useBlobUrl } from './FotoBild'
 import Icon from '../ui/Icon'
 import { toast } from '../ui/toast'
+import { mikroSkalieren, NAEHRSTOFFE, type Mikro } from '../mikro'
+import { eintragMikro } from '../mikroTag'
+import MikroListe from '../ui/MikroListe'
+import { mikroZahl } from '../ui/format'
+import { zahlLesen } from '../ui/ZahlFeld'
 
 export interface Entwurf {
   foto?: Blob
@@ -29,6 +34,8 @@ export interface Entwurf {
   rueckfrage?: string
   ki_roh?: string
   zeitpunkt?: number
+  /** Mikronährstoffe absolut (nur ohne Bestandteile, z. B. von Claude) */
+  mikro?: Mikro
 }
 
 const FAKTOREN = [0.5, 1, 1.5, 2]
@@ -67,6 +74,7 @@ export default function Pruefen(props: Props) {
   const favs = useLiveQuery(() => db.favoriten.toArray(), []) ?? []
   const index = useMemo(() => baueIndex(favs.map(favoritAlsLebensmittel)), [favs])
   const plusErgebnis = useMemo(() => (plus.trim() ? textErkennen(plus, index) : undefined), [plus, index])
+  const einst = useLiveQuery(ladeEinstellungen)
 
   useEffect(() => {
     if (props.eintragId === undefined) return
@@ -78,7 +86,7 @@ export default function Pruefen(props: Props) {
         typ: x.typ, name: x.name, beschreibung: x.beschreibung, gramm: x.gramm, ml: x.ml,
         kcal: x.kcal, eiweiss_g: x.eiweiss_g, kohlenhydrate_g: x.kohlenhydrate_g, fett_g: x.fett_g,
         quelle: x.quelle, ki_sicherheit: x.ki_sicherheit, bestandteile: [], ki_roh: x.ki_roh,
-        komponenten: x.komponenten,
+        komponenten: x.komponenten, mikro: x.mikro,
       })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,6 +130,7 @@ export default function Pruefen(props: Props) {
         fett_g: r1(e!.fett_g * f),
         gramm: e!.gramm ? Math.round(e!.gramm * f) : e!.gramm,
         ml: e!.ml ? Math.round(e!.ml * f) : e!.ml,
+        mikro: mikroSkalieren(e!.mikro, f),
       })
       setGeaendert(true)
     }
@@ -152,6 +161,7 @@ export default function Pruefen(props: Props) {
       ki_sicherheit: e!.ki_sicherheit,
       ki_roh: e!.ki_roh,
       komponenten: e!.komponenten,
+      mikro: e!.komponenten?.length ? undefined : e!.mikro,
     }
     let korrigiert: boolean
     if (original?.id !== undefined) {
@@ -178,6 +188,15 @@ export default function Pruefen(props: Props) {
   }
 
   const komp = e.komponenten ?? []
+  const mikro = eintragMikro({ name: e.name, kcal: e.kcal, komponenten: e.komponenten, mikro: e.mikro })
+  const mikroSelbst = !komp.length
+  const mikroSetzen = (k: keyof Mikro, text: string) => {
+    const n = zahlLesen(text)
+    const neu: Mikro = { ...e.mikro }
+    if (text.trim() === '' || !Number.isFinite(n) || n < 0) delete neu[k]
+    else neu[k] = n
+    setze('mikro', neu)
+  }
 
   return (
     <section>
@@ -274,6 +293,32 @@ export default function Pruefen(props: Props) {
           {zahl('fett_g', 'Fett g')}
           {e.typ === 'Getränk' ? zahl('ml', 'Menge ml') : zahl('gramm', 'Menge g')}
         </div>
+
+        <details className="mikro-details">
+          <summary>Vitamine & Mineralstoffe{mikro ? '' : ' (keine Werte)'}</summary>
+          {mikro && <MikroListe mikro={mikro} geschlecht={einst?.geschlecht ?? ''} anteil />}
+          {mikroSelbst && (
+            <>
+              <p className="klein">
+                {e.quelle === 'Claude' || e.quelle === 'KI'
+                  ? 'Von Claude geschätzt. Du kannst die Werte hier korrigieren oder ergänzen (für die ganze Portion).'
+                  : 'Werte für die ganze Portion eintragen, z. B. von der Packung oder von Claude. Leer = unbekannt.'}
+              </p>
+              <div className="raster">
+                {NAEHRSTOFFE.map((n) => (
+                  <label key={n.key} className="feld zahl">
+                    {n.name} {n.einheit}
+                    <input type="text" inputMode="decimal" placeholder="–"
+                      defaultValue={e.mikro?.[n.key] !== undefined ? mikroZahl(e.mikro[n.key]!).replace(/\./g, '') : ''}
+                      key={`${n.key}:${faktor}`}
+                      onChange={(ev) => mikroSetzen(n.key, ev.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+          {!mikroSelbst && <p className="klein">Aus der Datenbank, berechnet aus den Bestandteilen (Richtwerte).</p>}
+        </details>
 
         <div className="chips">
           {MAHLZEIT_TYPEN.map((t) => (

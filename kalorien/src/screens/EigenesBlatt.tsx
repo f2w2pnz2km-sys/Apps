@@ -6,6 +6,8 @@ import { norm } from '../erkennung/text'
 import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { toast } from '../ui/toast'
+import { zahlLesen } from '../ui/ZahlFeld'
+import { NAEHRSTOFFE, mikroLeer, type Mikro } from '../mikro'
 
 /** Eigenes Lebensmittel anlegen (Werte von der Packung) – oder Schnelleintrag (nur kcal) */
 export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: {
@@ -24,6 +26,7 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
   const [kh, setKh] = useState(0)
   const [f, setF] = useState(0)
   const [fehler, setFehler] = useState<string>()
+  const [mikroText, setMikroText] = useState<Partial<Record<keyof Mikro, string>>>({})
 
   async function speichern() {
     setFehler(undefined)
@@ -36,12 +39,18 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
     if (portion <= 0) return setFehler('Bitte eine Portionsgröße eingeben.')
     const k = bezug === 'portion' ? 100 / portion : 1
     const r = (x: number) => Math.round(x * k * 10) / 10
+    const mikro: Mikro = {}
+    for (const [key, t] of Object.entries(mikroText) as [keyof Mikro, string][]) {
+      const v = zahlLesen(t)
+      if (t.trim() && Number.isFinite(v) && v >= 0) mikro[key] = Math.round(v * k * 1000) / 1000
+    }
     const schluessel = norm(n)
     const alt = await db.eigene.where('schluessel').equals(schluessel).first()
     const eintrag = {
       ...(alt?.id !== undefined ? { id: alt.id } : {}),
       schluessel, name: n, einheit, kcal: Math.round(kcal * k), eiweiss: r(e), kh: r(kh), fett: r(f),
       portion, portionName: portionName.trim() || 'Portion', erstellt: alt?.erstellt ?? Date.now(),
+      mikro: mikroLeer(mikro) ? alt?.mikro : mikro,
     }
     const id = await db.eigene.put(eintrag)
     toast(alt ? `„${n}“ aktualisiert` : `„${n}“ gespeichert`)
@@ -87,6 +96,21 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
           <label className="feld"><span>Kohlenh. g</span><ZahlFeld wert={kh} setWert={setKh} aria-label="Kohlenhydrate" /></label>
           <label className="feld"><span>Fett g</span><ZahlFeld wert={f} setWert={setF} aria-label="Fett" /></label>
         </div>
+        {!schnell && (
+          <details className="mikro-details">
+            <summary>Ballaststoffe, Zucker, Salz, Vitamine … (optional)</summary>
+            <p className="klein">{pro}, wie auf der Packung. Leer lassen, was nicht draufsteht.</p>
+            <div className="raster">
+              {NAEHRSTOFFE.map((n) => (
+                <label key={n.key} className="feld zahl">
+                  {n.name} {n.einheit}
+                  <input type="text" inputMode="decimal" placeholder="–" value={mikroText[n.key] ?? ''}
+                    onChange={(ev) => setMikroText({ ...mikroText, [n.key]: ev.target.value })} />
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
         {fehler && <p className="fehler">{fehler}</p>}
         <button className="gross" disabled={kcal <= 0} onClick={speichern}>
           {schnell ? 'Hinzufügen' : 'Speichern & Menge wählen'}

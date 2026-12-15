@@ -1,5 +1,6 @@
 import type { MahlzeitTyp } from './db'
 import type { Schaetzung } from './ki'
+import { CLAUDE_MIKRO_VORLAGE, mikroAusClaude } from './mikro'
 
 // Schätzung über die Claude-App (Abo) statt API:
 // App kopiert einen Prompt, Nutzer schickt ihn mit Foto in Claude,
@@ -15,8 +16,9 @@ export function claudePrompt(e: { text: string; typ: MahlzeitTyp; ml?: number; m
     '',
     'Regeln: realistisch für die sichtbare bzw. beschriebene Portion; Angaben im Text gehen vor; versteckte Fette (Öl, Butter, Sauce) mitrechnen.',
     'Antworte NUR mit diesem JSON in einem Codeblock, ohne weiteren Text:',
-    '{"name":"…","portion":"…","gramm":0,"ml":null,"kcal":0,"eiweiss_g":0,"kohlenhydrate_g":0,"fett_g":0,"sicherheit":"hoch|mittel|niedrig","bestandteile":["…"],"rueckfrage":null}',
+    `{"name":"…","portion":"…","gramm":0,"ml":null,"kcal":0,"eiweiss_g":0,"kohlenhydrate_g":0,"fett_g":0,"sicherheit":"hoch|mittel|niedrig","bestandteile":["…"],"rueckfrage":null,"mikro":${CLAUDE_MIKRO_VORLAGE}}`,
     'Bei Getränken ml statt gramm. Bei sicherheit "niedrig" eine kurze Frage in rueckfrage.',
+    'mikro: geschätzte Mikronährstoffe für die ganze Portion (Einheit steht im Namen, _ug = Mikrogramm, Vitamin A als Retinol-Äquivalent). Zucker = enthaltener Zucker gesamt. Unbekannt = null, nichts erfinden.',
   ].filter((z) => z !== '').join('\n')
 }
 
@@ -49,6 +51,7 @@ export function antwortLesen(text: string): Schaetzung {
     sicherheit: s === 'hoch' || s === 'niedrig' ? s : 'mittel',
     bestandteile: Array.isArray(o.bestandteile) ? o.bestandteile.map(String) : [],
     rueckfrage: o.rueckfrage ? String(o.rueckfrage) : null,
+    mikro: mikroAusClaude(o.mikro),
   }
 }
 

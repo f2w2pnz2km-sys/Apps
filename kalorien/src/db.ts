@@ -2,6 +2,8 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { Komponente } from './erkennung/text'
 import type { Lebensmittel } from './erkennung/lebensmittel'
 import { norm } from './erkennung/text'
+import { mikroSkalieren, type Mikro } from './mikro'
+import { eintragMikro } from './mikroTag'
 
 export type MahlzeitTyp = 'Frühstück' | 'Mittag' | 'Abend' | 'Snack' | 'Getränk'
 export const MAHLZEIT_TYPEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
@@ -27,6 +29,8 @@ export interface Eintrag {
   korrigiert: boolean
   ki_roh?: string // rohe KI-Antwort
   komponenten?: Komponente[]
+  /** Mikronährstoffe absolut (nur für Einträge ohne Bestandteile, z. B. von Claude) */
+  mikro?: Mikro
 }
 
 /** Gelernte Lebensmittel: jeder gespeicherte Eintrag wird gemerkt,
@@ -44,6 +48,8 @@ export interface Favorit {
   typ: MahlzeitTyp
   anzahl: number
   zuletzt: number
+  /** Mikronährstoffe absolut für „menge“ */
+  mikro?: Mikro
 }
 
 /** Selbst angelegtes Lebensmittel (Werte pro 100 g bzw. 100 ml) */
@@ -59,6 +65,8 @@ export interface Eigenes {
   portion: number // g bzw. ml einer Portion
   portionName: string // z. B. „Portion“, „Riegel“, „Becher“
   erstellt: number
+  /** Mikronährstoffe pro 100 g bzw. 100 ml (optional) */
+  mikro?: Mikro
 }
 
 export function eigenesAlsLebensmittel(e: Eigenes): Lebensmittel {
@@ -67,6 +75,7 @@ export function eigenesAlsLebensmittel(e: Eigenes): Lebensmittel {
     kcal: e.kcal, eiweiss: e.eiweiss, kh: e.kh, fett: e.fett,
     portion: e.portion, stueck: e.portion, getraenk: e.einheit === 'ml',
     portionen: [{ name: e.portionName || 'Portion', g: e.portion }],
+    mikro: e.mikro,
   }
 }
 
@@ -171,6 +180,7 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
       ...(alt?.id !== undefined ? { id: alt.id } : {}), schluessel, name: e.name, menge, einheit: e.ml ? 'ml' : 'g',
       kcal: e.kcal, eiweiss_g: e.eiweiss_g, kohlenhydrate_g: e.kohlenhydrate_g, fett_g: e.fett_g,
       typ: e.typ, anzahl: (alt?.anzahl ?? 0) + 1, zuletzt: Date.now(),
+      mikro: eintragMikro(e),
     })
   })
 }
@@ -181,6 +191,7 @@ export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
     id: `fav:${f.id}`, name: f.name, syn: [], clip: '',
     kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
     portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
+    mikro: mikroSkalieren(f.mikro, k),
   }
 }
 

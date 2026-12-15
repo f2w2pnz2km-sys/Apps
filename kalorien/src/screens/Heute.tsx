@@ -6,6 +6,9 @@ import { toast } from '../ui/toast'
 import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
+import NaehrstoffBlatt from './NaehrstoffBlatt'
+import { tagMikro } from '../mikroTag'
+import { NS_NACH_KEY, tagesziel, type MikroKey } from '../mikro'
 import AlkoholZeile from '../ui/AlkoholZeile'
 import Icon from '../ui/Icon'
 import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart } from '../ui/format'
@@ -55,6 +58,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const wocheVorher = useLiveQuery(() => db.eintraege.where('datum').between(woStart, tag, true, false).toArray(), [woStart, tag]) ?? []
   const echt = useLiveQuery(echterVerbrauch, [])
   const [checkinWeg, setCheckinWeg] = useState(false)
+  const [naehrOffen, setNaehrOffen] = useState(false)
   const [installHinweis, setInstallHinweis] = useState(
     () => !matchMedia('(display-mode: standalone)').matches
       && !(navigator as Navigator & { standalone?: boolean }).standalone
@@ -77,6 +81,11 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
   const getrunken = wasserMl + getraenkeMl
   const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / 250))
+  const mikroTag = tagMikro(eintraege)
+  const vorschau = (['bal', 'zuc', 'sal'] as MikroKey[]).map((k) => {
+    const n = NS_NACH_KEY.get(k)!
+    return { k, n, wert: mikroTag.summe[k] ?? 0, ziel: tagesziel(n, ziel.geschlecht) }
+  })
 
   // Ein Satz, der sagt, was als Nächstes zählt
   let tipp: { text: string; warn?: boolean } | undefined
@@ -153,7 +162,8 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         </div>
       )}
 
-      <div className="karte">
+      <div className="karte klickbar" role="button" tabIndex={0} aria-label="Alle Nährstoffe anzeigen"
+        onClick={() => setNaehrOffen(true)} onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && setNaehrOffen(true)}>
         <div className="bilanz">
           <div className="bilanz-seite">
             <div className="klein">Gegessen</div>
@@ -176,7 +186,16 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             <span>{tagZiel > ziel.kcal_ziel ? `+${fmt(tagZiel - ziel.kcal_ziel)} heute extra` : tagZiel < ziel.kcal_ziel ? `${fmt(tagZiel - ziel.kcal_ziel)} zum Ausgleich` : 'genau im Plan'}</span>
           </div>
         )}
+        <div className="mikro-vorschau">
+          {vorschau.map(({ k, n, wert, ziel: z }) => (
+            <span key={k} className={n.art === 'max' && wert > z ? 'warn-text' : ''}>
+              {n.name} <b>{fmt(wert, wert < 10 ? 1 : 0)}</b>/{z} g
+            </span>
+          ))}
+          <span className="mikro-mehr">Vitamine & Mineralstoffe <Icon name="rechts" size={16} /></span>
+        </div>
       </div>
+      {naehrOffen && <NaehrstoffBlatt tag={tag} eintraege={eintraege} ziel={ziel} kcalZiel={tagZiel} zu={() => setNaehrOffen(false)} />}
 
       <div className="karte">
         <div className="wasser">

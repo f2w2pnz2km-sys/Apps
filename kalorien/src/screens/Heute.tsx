@@ -1,6 +1,6 @@
 import { profilVollstaendig } from '../bedarf'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, type MahlzeitTyp } from '../db'
+import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, istWasserEintrag, type MahlzeitTyp } from '../db'
 import { checkinErledigt, checkinFaellig, echterVerbrauch, serie } from '../auswertung'
 import { toast } from '../ui/toast'
 import { useState } from 'react'
@@ -77,9 +77,9 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const rest = Math.round(tagZiel - s.kcal)
   const neueZiele = istHeuteCheck(tag) && !checkinWeg ? checkinFaellig(ziel, echt) : undefined
   const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
-  const wasserMl = wasser?.ml ?? 0
+  const wasserMl = (wasser?.ml ?? 0) + eintraege.filter(istWasserEintrag).reduce((a, e) => a + (e.ml ?? 0), 0)
   const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
-  const getrunken = wasserMl + getraenkeMl
+  const getrunken = (wasser?.ml ?? 0) + getraenkeMl
   const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / 250))
   const mikroTag = tagMikro(eintraege)
   const vorschau = (['bal', 'zuc', 'sal'] as MikroKey[]).map((k) => {
@@ -203,7 +203,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             <div className="wasser-icon"><Icon name="wasser" /></div>
             <div>
               <div className="wasser-zahl">{fmt(getrunken / 1000, 2)} l <span className="klein">von {fmt(ziel.wasser_ziel_ml / 1000, 1)} l</span></div>
-              <div className="klein">{getraenkeMl ? `Wasser ${fmt(wasserMl / 1000, 2)} l · Getränke ${fmt(getraenkeMl / 1000, 2)} l` : 'getrunken'}</div>
+              <div className="klein">{getrunken - wasserMl ? `Wasser ${fmt(wasserMl / 1000, 2)} l · Getränke ${fmt((getrunken - wasserMl) / 1000, 2)} l` : 'getrunken'}</div>
             </div>
           </div>
           <div className="wasser-knoepfe">

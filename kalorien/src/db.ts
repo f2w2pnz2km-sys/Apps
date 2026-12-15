@@ -1,7 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Komponente } from './erkennung/text'
 import type { Lebensmittel } from './erkennung/lebensmittel'
-import { norm } from './erkennung/text'
+import { norm, komponenteAus } from './erkennung/text'
+import { LM_NACH_ID } from './erkennung/lebensmittel'
 import { mikroSkalieren, type Mikro } from './mikro'
 import { eintragMikro } from './mikroTag'
 
@@ -207,20 +208,44 @@ export async function ladeEinstellungen(): Promise<Einstellungen> {
   return { ...STANDARD_EINSTELLUNGEN, ...(await db.einstellungen.get('main')) }
 }
 
+/** Wasser-Eintrag erkennen (0 kcal, Wasser-Lebensmittel) */
+export function istWasserEintrag(e: Eintrag): boolean {
+  const id = e.komponenten?.length === 1 ? e.komponenten[0].lmId : undefined
+  return e.typ === 'Getränk' && !e.kcal && !!id && !!LM_NACH_ID.get(id)?.wasser
+}
+
+/** Wasser dazu (wird ein Getränk-Eintrag mit 0 kcal) oder abziehen (neueste Wasser-Einträge, dann alter Zähler) */
 export async function wasserHinzu(ml: number, datum = datumKey()) {
-  await db.transaction('rw', db.wasser, async () => {
-    const w = await db.wasser.get(datum)
-    await db.wasser.put({ datum, ml: Math.max(0, (w?.ml ?? 0) + ml) })
+  if (ml > 0) {
+    await getraenkEintragen(komponenteAus(LM_NACH_ID.get('wasser')!, ml), { datum, quelle: 'manuell' })
+    return
+  }
+  let rest = -ml
+  await db.transaction('rw', db.eintraege, db.wasser, async () => {
+    const liste = (await db.eintraege.where('datum').equals(datum).sortBy('zeitpunkt')).filter(istWasserEintrag).reverse()
+    for (const e of liste) {
+      if (rest <= 0) break
+      const m = e.ml ?? 0
+      if (m <= rest) {
+        await db.eintraege.delete(e.id!)
+        rest -= m
+      } else {
+        const k = e.komponenten![0]
+        const lm = LM_NACH_ID.get(k.lmId)!
+        await db.eintraege.update(e.id!, { ml: m - rest, beschreibung: `${e.name}, ${m - rest} ml`, komponenten: [komponenteAus(lm, m - rest)] })
+        rest = 0
+      }
+    }
+    if (rest > 0) {
+      const w = await db.wasser.get(datum)
+      if (w?.ml) await db.wasser.put({ datum, ml: Math.max(0, w.ml - rest) })
+    }
   })
 }
 
-/** Getränk direkt eintragen (ohne Prüfen-Schritt). Wasser landet im Wasser-Zähler. */
+/** Getränk direkt eintragen (ohne Prüfen-Schritt). Wasser wird ein normaler Eintrag mit 0 kcal. */
 export async function getraenkEintragen(k: Komponente, opt: { datum?: string; wasser?: boolean; quelle?: Quelle } = {}): Promise<'wasser' | 'eintrag'> {
   const datum = opt.datum ?? datumKey()
-  if (opt.wasser) {
-    await wasserHinzu(Math.round(k.menge), datum)
-    return 'wasser'
-  }
   const heute = datum === datumKey()
   const d = new Date(`${datum}T12:00:00`)
   const daten: Omit<Eintrag, 'id'> = {
@@ -241,7 +266,7 @@ export async function getraenkEintragen(k: Komponente, opt: { datum?: string; wa
   }
   await db.eintraege.add(daten)
   await favoritMerken(daten)
-  return 'eintrag'
+  return opt.wasser ? 'wasser' : 'eintrag'
 }
 
 export async function eintragLoeschen(id: number) {

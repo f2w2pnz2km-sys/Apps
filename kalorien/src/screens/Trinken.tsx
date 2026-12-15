@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   db, datumKey, eigenesAlsLebensmittel, eintraegeKopieren, favoritAlsLebensmittel, getraenkEintragen, ladeEinstellungen,
-  summe, wasserHinzu, type Eintrag, type Quelle,
+  summe, wasserHinzu, istWasserEintrag, type Eintrag, type Quelle,
 } from '../db'
 import { baueIndex, mitMenge, summieren, textErkennen, type Komponente } from '../erkennung/text'
 import { LM_NACH_ID, type Lebensmittel } from '../erkennung/lebensmittel'
@@ -71,9 +71,9 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
 
   if (!einst || !tagEintraege) return null
   const getraenke = tagEintraege.filter((e) => !!e.ml)
-  const wasserMl = wasser?.ml ?? 0
+  const wasserMl = (wasser?.ml ?? 0) + getraenke.filter(istWasserEintrag).reduce((a, e) => a + (e.ml ?? 0), 0)
   const getraenkeMl = getraenke.reduce((a, e) => a + (e.ml ?? 0), 0)
-  const getrunken = wasserMl + getraenkeMl
+  const getrunken = (wasser?.ml ?? 0) + getraenkeMl
   const kcal = summe(getraenke.filter((e) => !e.gramm)).kcal
   const glaeser = Math.max(1, Math.round(einst.wasser_ziel_ml / 250))
   const kz = getraenke.reduce((a, e) => { const x = koffeinZucker(e); return { mg: a.mg + x.mg, zucker: a.zucker + x.zucker } }, { mg: 0, zucker: 0 })
@@ -186,7 +186,7 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
                 <div className="wasser-icon"><Icon name="wasser" /></div>
                 <div>
                   <div className="wasser-zahl">{fmt(getrunken / 1000, 2)} l <span className="klein">von {fmt(einst.wasser_ziel_ml / 1000, 1)} l</span></div>
-                  <div className="klein">Wasser {fmt(wasserMl / 1000, 2)} l · Getränke {fmt(getraenkeMl / 1000, 2)} l · {fmt(kcal)} kcal</div>
+                  <div className="klein">Wasser {fmt(wasserMl / 1000, 2)} l · Getränke {fmt((getrunken - wasserMl) / 1000, 2)} l · {fmt(kcal)} kcal</div>
                 </div>
               </div>
               <button className="sekundaer rund" aria-label="250 ml Wasser abziehen" onClick={() => wasserPlus(-250)} disabled={!wasserMl}>−</button>

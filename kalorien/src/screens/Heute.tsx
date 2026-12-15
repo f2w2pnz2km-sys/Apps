@@ -23,6 +23,12 @@ function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
   const ueber = rest < 0
   return (
     <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${fmt(gegessen)} von ${fmt(ziel)} kcal gegessen`}>
+      <defs>
+        <linearGradient id="ring-verlauf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" className="ring-verlauf-1" />
+          <stop offset="1" className="ring-verlauf-2" />
+        </linearGradient>
+      </defs>
       <circle cx="86" cy="86" r={r} className="ring-bg" strokeWidth="14" />
       {anteil > 0 && (
         <circle cx="86" cy="86" r={r} className={ueber ? 'ring-fg ueber' : 'ring-fg'} strokeWidth="14"

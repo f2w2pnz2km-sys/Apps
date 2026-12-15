@@ -16,6 +16,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         // Die große Bilderkennungs-Bibliothek wird erst bei Bedarf geladen
+        // Schrift mit speichern → auch offline im neuen Look
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/transformers*.js', '**/ort*.wasm', '**/*.wasm'],
         maximumFileSizeToCacheInBytes: 3_000_000,
         runtimeCaching: [

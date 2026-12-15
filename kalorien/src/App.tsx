@@ -40,7 +40,7 @@ export default function App() {
     if (design === 'hell' || design === 'dunkel') el.dataset.theme = design
     else delete el.dataset.theme
     const dunkel = design === 'dunkel' || (design !== 'hell' && matchMedia('(prefers-color-scheme: dark)').matches)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dunkel ? '#0a0d0c' : '#f2f4f3')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dunkel ? '#0b0720' : '#f3f0fb')
   }, [design])
 
   // Kurze Meldungen

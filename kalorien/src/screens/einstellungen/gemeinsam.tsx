@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { einstellungenSetzen, EINSTELLUNGS_GRUPPEN, ladeEinstellungen, STANDARD_EINSTELLUNGEN, type Einstellungen } from '../../db'
 import Icon from '../../ui/Icon'
-import { frage } from '../../ui/Dialog'
+import { frage } from '../../ui/dialoge'
 import { toastRueckgaengig } from '../../ui/toast'
 
 export function Unterseite({ titel, zurueck, children }: { titel: string; zurueck: () => void; children: ReactNode }) {
@@ -33,4 +33,3 @@ export function Zuruecksetzen({ gruppe, name }: { gruppe: keyof typeof EINSTELLU
   )
 }
 
-export const setzen = (teil: Partial<Einstellungen>) => einstellungenSetzen(teil)

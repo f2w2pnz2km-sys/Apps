@@ -63,6 +63,16 @@ export async function claudeWartet(): Promise<boolean> {
   }
 }
 
+/** Wurde gerade eben (≤ 30 min) etwas eingegeben? Dann nach Neustart direkt weitermachen */
+export async function entwurfFrisch(): Promise<boolean> {
+  try {
+    const e = await entwurfLaden()
+    return !!e && !istLeer(e) && Date.now() - e.zeit < 30 * 60 * 1000
+  } catch {
+    return false
+  }
+}
+
 /** Entwurf der alten Version (localStorage) einmal übernehmen */
 async function altenUebernehmen() {
   const roh = localStorage.getItem(ALT_KEY)

@@ -1,16 +1,11 @@
 // Vorschläge nach Uhrzeit und Gewohnheit – ein Tipp trägt ein (mit „Rückgängig“)
 import { useLiveQuery } from 'dexie-react-hooks'
-import { eintraegeLoeschen, type MahlzeitTyp } from '../../db'
-import { vorschlaegeLaden, type Vorschlag } from '../../vorschlaege'
-import { eintraegeAufTag, vorlageEintragen } from '../../vorlagen'
+import type { MahlzeitTyp } from '../../db'
+import { vorschlaegeLaden } from '../../vorschlaege'
+import { vorschlagEintragen } from '../../vorschlagEintragen'
 import Icon from '../../ui/Icon'
 import { fmt } from '../../ui/format'
-import { toastRueckgaengig } from '../../ui/toast'
 
-export async function vorschlagEintragen(v: Vorschlag, tag: string, typ: MahlzeitTyp) {
-  const ids = v.vorlage ? await vorlageEintragen(v.vorlage, tag, typ) : await eintraegeAufTag(v.eintraege, tag, typ)
-  toastRueckgaengig(`${v.titel} eingetragen · ${fmt(v.kcal)} kcal`, async () => { await eintraegeLoeschen(ids) })
-}
 
 export default function Vorschlaege({ typ, tag, fertig }: { typ: MahlzeitTyp; tag: string; fertig: () => void }) {
   const liste = useLiveQuery(() => vorschlaegeLaden(typ), [typ])

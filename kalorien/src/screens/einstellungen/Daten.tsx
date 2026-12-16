@@ -6,7 +6,7 @@ import { allesLoeschen, db, ladeEinstellungen, type Eintrag, type Foto } from '.
 import { modellGroesse } from '../../erkennung/foto'
 import { csvExport, sicherungEinspielen, sicherungPruefen, sicherungSpeichern } from '../../sicherung'
 import { ListeGruppe, ListeZeile } from '../../ui/Liste'
-import { frage, menue } from '../../ui/Dialog'
+import { frage, menue } from '../../ui/dialoge'
 import { fehlerText, toast, toastRueckgaengig } from '../../ui/toast'
 import { fmt, tagVerschieben, zuDatum } from '../../ui/format'
 import { datumKey } from '../../db'

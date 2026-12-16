@@ -322,13 +322,23 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
 
 export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
   const k = 100 / (f.menge || 100)
-  return {
+  const lm: Lebensmittel = {
     id: `fav:${f.id}`, name: f.name, syn: [], clip: '',
     kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
     portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
-    // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank
-    mikro: mikroLeer(f.mikro) ? mikro100NachName(f.name) : mikroSkalieren(f.mikro, k),
   }
+  if (!mikroLeer(f.mikro)) lm.mikro = mikroSkalieren(f.mikro, k)
+  else {
+    // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank.
+    // Erst beim Zugriff nachschlagen: die Suche kostet Zeit, und Listen brauchen die Mikros nicht.
+    let wert: Lebensmittel['mikro'] | null = null
+    Object.defineProperty(lm, 'mikro', {
+      enumerable: true, configurable: true,
+      get: () => (wert === null ? (wert = mikro100NachName(f.name)) : wert),
+      set: (v) => { wert = v },
+    })
+  }
+  return lm
 }
 
 export function datumKey(d: Date | number = new Date()): string {

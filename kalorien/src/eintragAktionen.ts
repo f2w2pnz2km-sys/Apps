@@ -1,7 +1,7 @@
 // Aktionen für einen Eintrag (Wischen, Menü) – alle mit „Rückgängig“
 import { db, datumKey, eintraegeLoeschen, MAHLZEIT_TYPEN, type Eintrag, type MahlzeitTyp } from './db'
 import { eintraegeAufTag } from './vorlagen'
-import { menue } from './ui/Dialog'
+import { menue } from './ui/dialoge'
 import { toastRueckgaengig } from './ui/toast'
 import { tagTitel, zuDatum } from './ui/format'
 

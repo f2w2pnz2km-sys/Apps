@@ -13,14 +13,14 @@ import AlkoholZeile from '../ui/AlkoholZeile'
 import Icon from '../ui/Icon'
 import WischZeile from '../ui/WischZeile'
 import Kalender from '../ui/Kalender'
-import { eingabe, menue } from '../ui/Dialog'
+import { eingabe, menue } from '../ui/dialoge'
 import { useSeitenWischen } from '../ui/wischen'
 import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart, zuDatum } from '../ui/format'
 import { eintragMenue, kopierenAuf, loeschen, nochmalHeute, verschieben } from '../eintragAktionen'
 import { vorlageSpeichern } from '../vorlagen'
 import { typNachUhrzeit } from '../mahlzeit'
 import { genugFuerVorschlaege, vorschlaegeLaden } from '../vorschlaege'
-import { vorschlagEintragen } from './erfassen/Vorschlaege'
+import { vorschlagEintragen } from '../vorschlagEintragen'
 import { sicherungSpeichern } from '../sicherung'
 
 const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
@@ -91,6 +91,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const [checkinWeg, setCheckinWeg] = useState(false)
   const [sicherungWeg, setSicherungWeg] = useState(() => Number(localStorage.getItem('snapkcal-sicherung-spaeter') ?? 0) > Date.now())
   const [naehrOffen, setNaehrOffen] = useState(false)
+  const [jetzt] = useState(() => Date.now())
   const [kalender, setKalender] = useState<{ zweck: 'tag' } | { zweck: 'verschieben'; e: Eintrag } | { zweck: 'kopieren'; liste: Eintrag[]; typ?: MahlzeitTyp }>()
   const [installHinweis, setInstallHinweis] = useState(
     () => !matchMedia('(display-mode: standalone)').matches
@@ -136,7 +137,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
     return { k, n, wert: mikroTag.summe[k] ?? 0, ziel: tagesziel(n, ziel.geschlecht) }
   })
   const jetztTyp = typNachUhrzeit(ziel.uhrzeiten)
-  const tageSeitSicherung = ziel.letzte_sicherung ? (Date.now() - ziel.letzte_sicherung) / 864e5 : Infinity
+  const tageSeitSicherung = ziel.letzte_sicherung ? (jetzt - ziel.letzte_sicherung) / 864e5 : Infinity
 
   // Höchstens ein Hinweis gleichzeitig (wichtigster zuerst)
   let hinweis: 'checkin' | 'profil' | 'sicherung' | 'install' | 'tipp' = 'tipp'

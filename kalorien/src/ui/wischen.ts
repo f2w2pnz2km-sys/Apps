@@ -1,7 +1,7 @@
 // Waagerechtes Wischen (Tage auf „Heute“, Nachbar-Tabs, Einträge).
 // Regeln: senkrechtes Scrollen hat Vorrang, die äußeren 24 px links/rechts bleiben frei
 // (iOS-Zurück-Geste), kein Wischen auf Eingaben, Reglern und waagerecht scrollbaren Listen.
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const RAND = 24 // px frei für die System-Geste
 
@@ -33,14 +33,15 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
   /** eigene Wisch-Bereiche (z. B. Einträge) nicht übernehmen */
   ignorieren?: string
 }) {
-  const ref = useRef<T>(null)
+  // Callback-Ref: das Element kann später erscheinen (z. B. nach Ladeplatzhalter)
+  const [el, setEl] = useState<T | null>(null)
+  const ref = useCallback((x: T | null) => setEl(x), [])
   const optRef = useRef(opt)
   useEffect(() => {
     optRef.current = opt
   })
 
   useEffect(() => {
-    const el = ref.current
     if (!el || opt.aus) return
     let x0 = 0, y0 = 0, dx = 0, t0 = 0
     let zustand: 'nichts' | 'pruefen' | 'aktiv' | 'abgebrochen' = 'nichts'
@@ -114,7 +115,7 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
       el.removeEventListener('touchend', ende)
       el.removeEventListener('touchcancel', ende)
     }
-  }, [opt.aus])
+  }, [opt.aus, el])
 
   return ref
 }

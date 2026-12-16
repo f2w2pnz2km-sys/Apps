@@ -18,7 +18,7 @@ import { entwurfJetztSpeichern, entwurfLaden, entwurfLoeschen, entwurfMerken } f
 import { korbSpeichern, mengenSumme, nameAus, ohneKlammer, type KorbTeil } from '../../speichern'
 import { typNachUhrzeit, zeitpunktFuer } from '../../mahlzeit'
 import Pruefen, { type Entwurf } from '../Pruefen'
-import { useBlobUrl } from '../FotoBild'
+import { useBlobUrl } from '../../ui/blobUrl'
 import MengenBlatt from '../MengenBlatt'
 import EigenesBlatt from '../EigenesBlatt'
 import RezeptBlatt from '../RezeptBlatt'
@@ -53,8 +53,8 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   const eigene = useLiveQuery(() => db.eigene.orderBy('name').toArray(), [])
   const online = useOnline()
   const [tag, setTag] = useState(tagStart)
-  const [typ, setTyp] = useState<MahlzeitTyp>(typStart ?? typNachUhrzeit())
-  const [typGewaehlt, setTypGewaehlt] = useState(!!typStart)
+  // Mahlzeit: selbst gewählt, sonst nach Uhrzeit (nur Getränke im Korb → „Getränk“)
+  const [typWahl, setTypWahl] = useState<MahlzeitTyp | undefined>(typStart)
   const [eingabe, setEingabe] = useState('')
   const [korb, setKorb] = useState<KorbTeil[]>([])
   const [fotos, setFotos] = useState<Blob[]>([])
@@ -77,12 +77,9 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   const nachtragen = tag !== heute
 
   useEbene(!!entwurf, () => setEntwurf(undefined))
+  const typGewaehlt = typWahl !== undefined
+  const typ: MahlzeitTyp = typWahl ?? (korb.length && korb.every((t) => t.k.einheit === 'ml') ? 'Getränk' : typNachUhrzeit(einst?.uhrzeiten))
 
-  // Typ nach den eigenen Uhrzeiten, sobald die Einstellungen da sind
-  useEffect(() => {
-    if (einst && !typGewaehlt && !typStart) setTyp(typNachUhrzeit(einst.uhrzeiten))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [einst?.uhrzeiten])
 
   // Angefangene Mahlzeit wiederherstellen (Neustart, App-Wechsel, Update)
   useEffect(() => {
@@ -92,7 +89,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
         setKorb(d.korb)
         setFotos(d.fotos)
         setClaude(d.claude)
-        if (!typStart) { setTyp(d.typ); setTypGewaehlt(d.typGewaehlt) }
+        if (!typStart && d.typGewaehlt) setTypWahl(d.typ)
         if (d.tag && d.tag <= heute) setTag(d.tag)
         if (d.korb.length || d.text || d.fotos.length) toast('Angefangene Mahlzeit wiederhergestellt')
       }
@@ -112,14 +109,6 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
     document.addEventListener('visibilitychange', weg)
     return () => { document.removeEventListener('visibilitychange', weg); void entwurfJetztSpeichern() }
   }, [])
-
-  // Nur Getränke im Korb → Typ „Getränk“ vorschlagen
-  useEffect(() => {
-    if (typGewaehlt || !korb.length) return
-    const alleGetraenke = korb.every((t) => t.k.einheit === 'ml')
-    if (alleGetraenke && typ !== 'Getränk') setTyp('Getränk')
-    if (!alleGetraenke && typ === 'Getränk') setTyp(typNachUhrzeit(einst?.uhrzeiten))
-  }, [korb, typGewaehlt, typ, einst?.uhrzeiten])
 
   const favLm = useMemo(() => (favs ?? []).map(favoritAlsLebensmittel), [favs])
   const eigeneLm = useMemo(() => (eigene ?? []).map(eigenesAlsLebensmittel), [eigene])
@@ -278,7 +267,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
 
       <div className="chips typ-chips" role="radiogroup" aria-label="Mahlzeit">
         {MAHLZEIT_TYPEN.map((t) => (
-          <button key={t} role="radio" aria-checked={t === typ} className={t === typ ? 'chip aktiv' : 'chip'} onClick={() => { setTyp(t); setTypGewaehlt(true) }}>{t}</button>
+          <button key={t} role="radio" aria-checked={t === typ} className={t === typ ? 'chip aktiv' : 'chip'} onClick={() => setTypWahl(t)}>{t}</button>
         ))}
       </div>
 
@@ -424,6 +413,15 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
           start={auswahl.index !== undefined ? korb[auswahl.index]?.k.menge : auswahl.g}
           ersetzen={auswahl.index !== undefined}
           zu={() => setAuswahl(undefined)}
+          direkt={auswahl.index === undefined && !korb.length ? async (k) => {
+            setAuswahl(undefined)
+            try {
+              const id = await korbSpeichern([{ k, quelle: auswahl.quelle }], { typ, zeitpunkt: zp(), text: '', fotos })
+              await entwurfLoeschen()
+              toastRueckgaengig(`${ohneKlammer(k.name)} eingetragen`, async () => { await eintraegeLoeschen([id]) })
+              fertig()
+            } catch (e) { setFehler(fehlerText(e)) }
+          } : undefined}
           hinzu={(k) => {
             if (auswahl.index !== undefined) {
               const i = auswahl.index

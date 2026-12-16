@@ -5,7 +5,7 @@ import { norm } from '../erkennung/text'
 import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { toast } from '../ui/toast'
-import { zahlLesen } from '../ui/ZahlFeld'
+import { zahlLesen } from '../ui/zahl'
 import { NAEHRSTOFFE, mikroLeer, type Mikro } from '../mikro'
 import Blatt from '../ui/Blatt'
 

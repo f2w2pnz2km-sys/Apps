@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fmt } from './format'
+import { zahlLesen } from './zahl'
 
 /** Zahlenfeld, das deutsches Komma versteht (iPhone-Tastatur: „75,5“) */
-export function zahlLesen(s: string): number {
-  const n = Number(s.replace(/\s/g, '').replace(',', '.'))
-  return Number.isFinite(n) ? n : NaN
-}
 
 export default function ZahlFeld({ wert, setWert, stellen = 1, placeholder, ...rest }: {
   wert: number | undefined

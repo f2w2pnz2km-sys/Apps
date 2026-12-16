@@ -302,3 +302,19 @@ button:active:not(:disabled), .btn:active, .lzeile:active { transform: scale(.97
 .voll-haken { color: var(--akzent); margin-left: 4px; vertical-align: -2px; }
 .kopf-zeile { flex-wrap: nowrap; }
 .kopf-zeile .unterzeile { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.klein-chip { min-height: 36px; font-size: .82rem; padding: 6px 12px; }
+.einheiten-zeile { margin-top: 0; }
+.btn.geist { background: transparent; color: var(--akzent); box-shadow: inset 0 0 0 1.5px var(--linie); }
+/* Kleine iPhones (SE): Ring, Makros und nächste Mahlzeit ohne Scrollen */
+@media (max-height: 700px) {
+  main { padding-top: calc(env(safe-area-inset-top) + 8px); }
+  .bilanz-karte { padding: 14px; }
+  .bilanz-karte .ring { width: 118px; height: 118px; }
+  .bilanz-karte .mikro-vorschau { display: none; }
+  .bilanz-karte .makros { margin-top: 6px; }
+  .profil-banner { padding: 12px 14px; }
+  .profil-banner h2 { font-size: .95rem; }
+  .profil-banner .klein { font-size: .78rem; }
+  .tipp { padding: 10px 14px; font-size: .9rem; }
+  .kopf-zeile { margin-bottom: 8px; }
+}

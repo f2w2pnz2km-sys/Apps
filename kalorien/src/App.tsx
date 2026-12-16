@@ -16,6 +16,7 @@ import { db, datumKey, ladeEinstellungen, type MahlzeitTyp } from './db'
 import { profilAusLink } from './profilLink'
 import { toast, type ToastDaten } from './ui/toast'
 import { claudeWartet } from './claudeApp'
+import { entwurfFrisch } from './entwurf'
 import { useOnline } from './ui/online'
 import { updateAbo, updateStand, updateLaden } from './update'
 import { useSyncExternalStore } from 'react'
@@ -58,8 +59,8 @@ export default function App() {
   useEffect(() => {
     if (!einst || gestartet.current) return
     gestartet.current = true
-    claudeWartet().then((wartet) => {
-      if (wartet) setOben({ screen: 'erfassen' })
+    Promise.all([claudeWartet(), entwurfFrisch()]).then(([wartet, frisch]) => {
+      if (wartet || frisch) setOben({ screen: 'erfassen' })
       else if (einst.startseite === 'erfassen') setOben({ screen: 'erfassen' })
       else if (einst.startseite === 'statistik') setTab('statistik')
     })
@@ -133,8 +134,9 @@ export default function App() {
 
   const tabTippen = (t: Tab) => {
     if (!oben && tab === t) {
-      // aktiver Tab: nach oben scrollen (auf „Heute“ zusätzlich zum heutigen Tag)
+      // aktiver Tab: nach oben scrollen bzw. zur Übersicht (auf „Heute“ zusätzlich zum heutigen Tag)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.dispatchEvent(new CustomEvent('snapkcal-tab-erneut', { detail: t }))
       if (t === 'heute') setTag(datumKey())
       return
     }

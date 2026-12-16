@@ -1,38 +1,9 @@
 // Eigene Dialoge statt confirm()/prompt(): passen zum Design, gehen mit Zurück zu.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEbene } from './ebenen'
 
-interface DialogDaten {
-  titel: string
-  text?: ReactNode
-  ok?: string
-  abbrechen?: string
-  gefahr?: boolean
-  /** Weitere Knöpfe (z. B. Menü) – Rückgabe ist dann deren Wert */
-  optionen?: { label: string; wert: string; gefahr?: boolean }[]
-  /** Eingabefeld (Wert wird zurückgegeben) */
-  eingabe?: { wert: string; typ?: string; placeholder?: string }
-}
-
-type Antwort = string | boolean | undefined
-let zeigen: ((d: DialogDaten, fertig: (a: Antwort) => void) => void) | undefined
-
-function oeffnen<T extends Antwort>(d: DialogDaten): Promise<T> {
-  return new Promise((ok) => {
-    if (!zeigen) return ok(false as T)
-    zeigen(d, (a) => ok(a as T))
-  })
-}
-
-/** Ja/Nein-Frage */
-export const frage = (d: Omit<DialogDaten, 'optionen' | 'eingabe'>) => oeffnen<boolean>(d)
-/** Auswahl aus mehreren Möglichkeiten (undefined = abgebrochen) */
-export const menue = (titel: string, optionen: NonNullable<DialogDaten['optionen']>, text?: ReactNode) =>
-  oeffnen<string | undefined>({ titel, text, optionen })
-/** Eingabe (undefined = abgebrochen) */
-export const eingabe = (d: Omit<DialogDaten, 'optionen'> & { eingabe: NonNullable<DialogDaten['eingabe']> }) =>
-  oeffnen<string | undefined>(d)
+import { registrieren, type Antwort, type DialogDaten } from './dialoge'
 
 function DialogFenster({ d, fertig }: { d: DialogDaten; fertig: (a: Antwort) => void }) {
   const [wert, setWert] = useState(d.eingabe?.wert ?? '')
@@ -74,8 +45,7 @@ function DialogFenster({ d, fertig }: { d: DialogDaten; fertig: (a: Antwort) => 
 export function DialogHost() {
   const [aktuell, setAktuell] = useState<{ d: DialogDaten; fertig: (a: Antwort) => void }>()
   useEffect(() => {
-    zeigen = (d, fertig) => setAktuell({ d, fertig })
-    return () => { zeigen = undefined }
+    return registrieren((d, fertig) => setAktuell({ d, fertig }))
   }, [])
   if (!aktuell) return null
   return (

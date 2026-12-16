@@ -1,6 +1,6 @@
 // „Mehr“: gruppierte Liste wie die iPhone-Einstellungen. Unterseiten gleiten von rechts rein,
 // Zurück (Taste/Geste) geht zur Liste. Oben eine Suche über alle Einstellungen.
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, ladeEinstellungen } from '../../db'
 import { downloadAbo, downloadStand } from '../../erkennung/foto'
@@ -10,7 +10,8 @@ import { useEbene } from '../../ui/ebenen'
 import { fmt } from '../../ui/format'
 import { norm } from '../../erkennung/text'
 import { Unterseite } from './gemeinsam'
-import { akzentName, ClaudeSeite, Darstellung, ErfassenScan, Erinnerungen, TrinkenSeite } from './Seiten'
+import { akzentName } from './akzente'
+import { ClaudeSeite, Darstellung, ErfassenScan, Erinnerungen, TrinkenSeite } from './Seiten'
 import { EigeneListe, Gelernt, Vorlagen } from './Listen'
 import Daten from './Daten'
 import Hilfe, { Datenschutz } from './Hilfe'
@@ -64,6 +65,12 @@ export default function EinstellungenScreen() {
   const [seite, setSeite] = useState<Seite>()
   const [q, setQ] = useState('')
   useEbene(!!seite, () => setSeite(undefined))
+  // Tipp auf den aktiven Tab „Mehr“ → zurück zur Liste
+  useEffect(() => {
+    const zur = () => setSeite(undefined)
+    window.addEventListener('snapkcal-tab-erneut', zur)
+    return () => window.removeEventListener('snapkcal-tab-erneut', zur)
+  }, [])
   const treffer = useMemo(() => {
     const n = norm(q)
     if (!n) return []

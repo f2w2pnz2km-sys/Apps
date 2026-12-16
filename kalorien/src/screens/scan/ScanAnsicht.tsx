@@ -8,9 +8,9 @@ import { komponenteAus, textErkennen, type baueIndex } from '../../erkennung/tex
 import { portionsAuswahl } from '../../erkennung/suche'
 import { downloadAbo, downloadStand, DOWNLOAD_MB, modellHerunterladen, modellWarSchonGeladen } from '../../erkennung/foto'
 import { leuchten, scannen } from '../../erkennung/scan'
-import { Abgebrochen, type Abbruch, type FotoTreffer, type LeuchtKarte, type ScanMeldung } from '../../erkennung/fotoKern'
+import { Abgebrochen, type Abbruch, type LeuchtKarte, type ScanMeldung } from '../../erkennung/fotoKern'
 import { bildQualitaet } from '../../erkennung/bildqualitaet'
-import { useBlobUrl } from '../FotoBild'
+import { useBlobUrl } from '../../ui/blobUrl'
 import Icon from '../../ui/Icon'
 import { fmt } from '../../ui/format'
 import { useEbene } from '../../ui/ebenen'
@@ -18,6 +18,7 @@ import { useOnline } from '../../ui/online'
 import { fehlerText } from '../../ui/toast'
 import type { KorbTeil } from '../../speichern'
 import LeuchtBild from './LeuchtBild'
+import { sicherheitWort } from './sicherheit'
 import AlternativenBlatt from './AlternativenBlatt'
 
 const FARBEN = ['#f472b6', '#22d3ee', '#a3e635', '#fbbf24', '#c084fc', '#fb923c', '#34d399', '#60a5fa']
@@ -39,11 +40,6 @@ interface Teil {
   extra?: boolean
 }
 
-export function sicherheitWort(t: Pick<FotoTreffer, 'p' | 'sicher'>): 'sicher' | 'wahrscheinlich' | 'unsicher' {
-  if (t.sicher && t.p >= 0.6) return 'sicher'
-  if (t.sicher) return 'wahrscheinlich'
-  return 'unsicher'
-}
 
 const PROBLEM_TEXT: Record<Problem, { titel: string; text: string }> = {
   dunkel: { titel: 'Das Foto ist sehr dunkel', text: 'Bei mehr Licht klappt die Erkennung deutlich besser.' },

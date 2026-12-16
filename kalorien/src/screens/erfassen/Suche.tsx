@@ -14,7 +14,7 @@ import { useOnline } from '../../ui/online'
 
 type Reiter = 'zuletzt' | 'haeufig' | 'meine'
 
-export const quelleVon = (lm: Lebensmittel): Quelle =>
+const quelleVon = (lm: Lebensmittel): Quelle =>
   lm.id.startsWith('eigen:') ? 'manuell' : lm.id.startsWith('fav:') ? 'Favorit' : lm.id.startsWith('off:') ? 'Barcode' : 'Erkennung'
 
 export default function Suche({ q, favs, eigeneLm, favLm, index, waehlen, plus, alleHinzu, eigenesAnlegen, rezeptAnlegen, claudeMitText }: {

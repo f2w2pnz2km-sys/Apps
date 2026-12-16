@@ -12,7 +12,7 @@ export interface LeuchtTeil {
   an: boolean
 }
 
-const SCHWELLE = 0.55
+const SCHWELLE = 0.5
 
 function staerke(v: number) {
   return Math.max(0, Math.min(1, (v - SCHWELLE) / 0.4))
@@ -54,7 +54,7 @@ export default function LeuchtBild({ url, teile, sichtbar, aktiv, scannen, box, 
       for (let y = 0; y < KARTE; y++) for (let x = 0; x < KARTE; x++) {
         const a = staerke(k[y * KARTE + x])
         if (!a) continue
-        g.globalAlpha = a * 0.75 * faktor
+        g.globalAlpha = a * 0.95 * faktor
         g.fillRect(x * cw - 1, y * ch - 1, cw + 2, ch + 2)
         d.globalAlpha = a * faktor
         d.fillRect(x * cw - 1, y * ch - 1, cw + 2, ch + 2)

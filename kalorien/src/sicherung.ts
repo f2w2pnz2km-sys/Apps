@@ -20,13 +20,12 @@ export interface SicherungsDaten {
   fotos?: { id: number; data: string }[]
 }
 
-export const blobZuDataUrl = (b: Blob) =>
-  new Promise<string>((ok, fehler) => {
-    const r = new FileReader()
-    r.onload = () => ok(String(r.result))
-    r.onerror = () => fehler(r.error)
-    r.readAsDataURL(b)
-  })
+export async function blobZuDataUrl(b: Blob): Promise<string> {
+  const u8 = new Uint8Array(await b.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000))
+  return `data:${b.type || 'application/octet-stream'};base64,${btoa(bin)}`
+}
 
 async function dataUrlZuBlob(d: string): Promise<Blob> {
   const [kopf, daten] = d.split(',')

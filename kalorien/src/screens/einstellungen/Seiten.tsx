@@ -1,6 +1,6 @@
 // Unterseiten: Darstellung, Erfassen & Scan, Claude, Trinken, Erinnerungen
 import { useEffect, useState } from 'react'
-import { HEUTE_KARTEN, type Akzent, type Einstellungen } from '../../db'
+import { HEUTE_KARTEN, type Einstellungen } from '../../db'
 import { ListeGruppe, ListeZeile, Schalter, SchalterZeile, Segment } from '../../ui/Liste'
 import Icon from '../../ui/Icon'
 import ZahlFeld from '../../ui/ZahlFeld'
@@ -10,17 +10,10 @@ import { icsErstellen } from '../../erinnerung'
 import { herunterladen } from '../../sicherung'
 import { toast, toastRueckgaengig } from '../../ui/toast'
 import { fmt } from '../../ui/format'
-import { setzen, Zuruecksetzen } from './gemeinsam'
+import { Zuruecksetzen } from './gemeinsam'
+import { einstellungenSetzen as setzen } from '../../db'
+import { AKZENTE } from './akzente'
 
-const AKZENTE: { id: Akzent; name: string; farbe: string }[] = [
-  { id: 'aurora', name: 'Aurora', farbe: 'linear-gradient(135deg, #8b5cf6, #0ea5e9)' },
-  { id: 'lila', name: 'Lila', farbe: 'linear-gradient(135deg, #8b5cf6, #6d28d9)' },
-  { id: 'tuerkis', name: 'Türkis', farbe: 'linear-gradient(135deg, #06b6d4, #0e7490)' },
-  { id: 'pink', name: 'Pink', farbe: 'linear-gradient(135deg, #ec4899, #be185d)' },
-  { id: 'gruen', name: 'Grün', farbe: 'linear-gradient(135deg, #10b981, #047857)' },
-  { id: 'orange', name: 'Orange', farbe: 'linear-gradient(135deg, #f97316, #c2410c)' },
-]
-export const akzentName = (a: Akzent) => AKZENTE.find((x) => x.id === a)?.name ?? a
 
 export function Darstellung({ e }: { e: Einstellungen }) {
   const karten = e.heute_karten

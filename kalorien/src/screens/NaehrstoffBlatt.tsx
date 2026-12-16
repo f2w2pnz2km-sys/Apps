@@ -1,10 +1,9 @@
-import { createPortal } from 'react-dom'
 import { summe, type Eintrag, type Einstellungen } from '../db'
 import { tagMikro } from '../mikroTag'
 import MikroListe from '../ui/MikroListe'
 import Icon from '../ui/Icon'
 import { fmt, tagTitel } from '../ui/format'
-import { useRunterwischen } from '../ui/runterwischen'
+import Blatt from '../ui/Blatt'
 
 /** Bottom-Sheet: alles, was an einem Tag gegessen wurde – Makros und Mikronährstoffe */
 export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: {
@@ -23,12 +22,8 @@ export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: 
     { name: 'Fett', wert: s.fett_g, ziel: ziel.fett_ziel_g, einheit: 'g', farbe: 'var(--fett)' },
   ]
 
-  const wischRef = useRunterwischen(zu)
-
-  return createPortal(
-    <div className="blatt-hg" onClick={zu}>
-      <div ref={wischRef} className="blatt" role="dialog" aria-label="Nährstoffe" onClick={(ev) => ev.stopPropagation()}>
-        <div className="blatt-griff" />
+  return (
+    <Blatt zu={zu} label="Nährstoffe">
         <div className="karte-kopf">
           <div>
             <h2 style={{ margin: 0 }}>Nährstoffe</h2>
@@ -68,8 +63,6 @@ export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: 
           Tippe auf einen Nährstoff, um zu sehen, woher er kam. Werte sind Richtwerte (Durchschnitt pro Lebensmittel oder Schätzung von Claude), keine Laborwerte.
           Tagesziele: DGE-Referenzwerte für Erwachsene{ziel.geschlecht ? ` (${ziel.geschlecht === 'w' ? 'Frau' : 'Mann'})` : ' (Mann – Geschlecht im Profil eintragen)'}; Zucker WHO-Obergrenze.
         </p>
-      </div>
-    </div>,
-    document.body,
+    </Blatt>
   )
 }

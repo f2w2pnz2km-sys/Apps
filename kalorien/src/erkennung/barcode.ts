@@ -2,17 +2,44 @@
 import type { Lebensmittel } from './lebensmittel'
 import { mikroAusOff } from '../mikro'
 import { mikroErgaenzen, mikro100NachName } from '../mikroSchaetzen'
+import { db } from '../db'
+// Barcode-Leser (WebAssembly) aus der App selbst laden statt von einem fremden Server → geht auch offline
+import zxingWasm from 'zxing-wasm/reader/zxing_reader.wasm?url'
+
+type Detektor = { detect: (q: ImageBitmapSource) => Promise<{ rawValue: string }[]> }
+let detektorLaden: Promise<Detektor> | undefined
+const FORMATE = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] as const
+
+export function detektor(): Promise<Detektor> {
+  detektorLaden ??= (async () => {
+    const { BarcodeDetector, prepareZXingModule } = await import('barcode-detector/ponyfill')
+    prepareZXingModule({ overrides: { locateFile: (pfad: string, prefix: string) => (pfad.endsWith('.wasm') ? zxingWasm : prefix + pfad) } })
+    return new BarcodeDetector({ formats: [...FORMATE] }) as unknown as Detektor
+  })().catch((e) => {
+    detektorLaden = undefined
+    throw e
+  })
+  return detektorLaden
+}
 
 export async function barcodeAusFoto(foto: Blob): Promise<string | undefined> {
-  const { BarcodeDetector } = await import('barcode-detector/ponyfill')
-  const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] })
+  const d = await detektor()
   const bmp = await createImageBitmap(foto)
   try {
-    const codes = await detector.detect(bmp)
+    const codes = await d.detect(bmp)
     return codes[0]?.rawValue
   } finally {
     bmp.close()
   }
+}
+
+/** Ein Videobild nach einem Barcode durchsuchen (Live-Kamera) */
+export async function barcodeAusVideo(video: HTMLVideoElement): Promise<string | undefined> {
+  if (video.readyState < 2 || !video.videoWidth) return undefined
+  const d = await detektor()
+  const codes = await d.detect(video)
+  const c = codes.find((x) => /^\d{8,14}$/.test(x.rawValue))
+  return c?.rawValue
 }
 
 interface OffProdukt {
@@ -30,9 +57,22 @@ const zahl = (v: unknown) => {
   return Number.isFinite(n) ? n : 0
 }
 
+/** Produkt zum Barcode: erst lokal gemerkt (offline), dann Open Food Facts – gefundene Produkte werden gemerkt */
 export async function produktLaden(code: string): Promise<Lebensmittel> {
   const sauber = code.replace(/\D/g, '')
   if (sauber.length < 8) throw new Error('Barcode zu kurz')
+  const lokal = await db.produkte.get(sauber).catch(() => undefined)
+  if (lokal) {
+    void db.produkte.update(sauber, { zuletzt: Date.now() })
+    return lokal.lm
+  }
+  if (!navigator.onLine) throw new Error('Offline – dieses Produkt ist noch nicht gespeichert. Nummer merken oder später nochmal scannen.')
+  const lm = await produktOnline(sauber)
+  await db.produkte.put({ code: sauber, lm, zuletzt: Date.now() }).catch(() => {})
+  return lm
+}
+
+async function produktOnline(sauber: string): Promise<Lebensmittel> {
   const felder = 'product_name,product_name_de,brands,serving_quantity,product_quantity,categories_tags,nutriments'
   const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${sauber}.json?fields=${felder}`)
   if (!r.ok && r.status !== 404) throw new Error(`Open Food Facts nicht erreichbar (${r.status})`)

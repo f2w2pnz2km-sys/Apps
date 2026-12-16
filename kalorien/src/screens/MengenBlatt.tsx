@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
 import { komponenteAus, zubereiten, ZUBEREITUNG_ARTEN, type Komponente } from '../erkennung/text'
 import { naehrwerte, portionsAuswahl } from '../erkennung/suche'
 import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
-import { useRunterwischen } from '../ui/runterwischen'
+import Blatt from '../ui/Blatt'
 
 const ZUB = [
   ['paniert', ZUBEREITUNG_ARTEN.PANIERT],
@@ -39,12 +38,8 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
   const einheitWaehlen = (g: number) => { setBasis(g); setGramm(Math.round(g * anzahl)) }
   const anzahlSetzen = (a: number) => { setAnzahl(a); if (a > 0) setGramm(Math.round(basis * a)) }
 
-  const wischRef = useRunterwischen(zu)
-
-  return createPortal(
-    <div className="blatt-hg" onClick={zu}>
-      <div ref={wischRef} className="blatt" role="dialog" aria-label={`Menge für ${lm.name}`} onClick={(ev) => ev.stopPropagation()}>
-        <div className="blatt-griff" />
+  return (
+    <Blatt zu={zu} label={`Menge für ${lm.name}`}>
         <div className="karte-kopf">
           <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0 }}>{lmZ.name}</h2>
@@ -90,8 +85,6 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
         <button className="gross" disabled={gramm <= 0} onClick={() => hinzu(komponenteAus(lmZ, gramm))}>
           {knopf ?? (ersetzen ? 'Übernehmen' : 'Hinzufügen')}
         </button>
-      </div>
-    </div>,
-    document.body,
+    </Blatt>
   )
 }

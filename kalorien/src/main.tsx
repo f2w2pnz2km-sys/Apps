@@ -2,11 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/plus-jakarta-sans'
 import './index.css'
+import './app.css'
 import App from './App.tsx'
+import Fehlerseite from './ui/Fehlerseite'
 import { registerSW } from 'virtual:pwa-register'
+import { updateBereit } from './update'
 
-// Updates sofort übernehmen: neue Version → Seite lädt neu (sonst bleibt auf dem iPhone die alte App offen)
-const aktualisieren = registerSW({ immediate: true, onNeedRefresh: () => aktualisieren(true) })
+// Updates: neue Version sofort laden – außer es ist gerade etwas offen, dann Hinweis „Jetzt laden“
+const aktualisieren = registerSW({ immediate: true, onNeedRefresh: () => updateBereit(aktualisieren) })
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {})
 })
@@ -23,6 +26,8 @@ navigator.storage?.persist?.().catch(() => {})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Fehlerseite>
+      <App />
+    </Fehlerseite>
   </StrictMode>,
 )

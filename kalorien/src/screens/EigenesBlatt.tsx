@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { db, eigenesAlsLebensmittel } from '../db'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
 import { norm } from '../erkennung/text'
@@ -8,7 +7,7 @@ import Icon from '../ui/Icon'
 import { toast } from '../ui/toast'
 import { zahlLesen } from '../ui/ZahlFeld'
 import { NAEHRSTOFFE, mikroLeer, type Mikro } from '../mikro'
-import { useRunterwischen } from '../ui/runterwischen'
+import Blatt from '../ui/Blatt'
 
 /** Eigenes Lebensmittel anlegen (Werte von der Packung) – oder Schnelleintrag (nur kcal) */
 export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: {
@@ -59,12 +58,8 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
   }
 
   const pro = schnell ? 'gesamt' : bezug === '100' ? `pro 100 ${einheit}` : `pro ${portionName || 'Portion'}`
-  const wischRef = useRunterwischen(zu)
-
-  return createPortal(
-    <div className="blatt-hg" onClick={zu}>
-      <div ref={wischRef} className="blatt" role="dialog" aria-label={schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'} onClick={(ev) => ev.stopPropagation()}>
-        <div className="blatt-griff" />
+  return (
+    <Blatt zu={zu} label={schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'}>
         <div className="karte-kopf">
           <h2 style={{ margin: 0 }}>{schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'}</h2>
           <button className="geist rund" aria-label="Schließen" onClick={zu}><Icon name="x" /></button>
@@ -119,8 +114,6 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
           {schnell ? 'Hinzufügen' : 'Speichern & Menge wählen'}
         </button>
         {!schnell && <p className="klein" style={{ textAlign: 'center' }}>Wird unter „Meine“ gespeichert und in der Suche gefunden.</p>}
-      </div>
-    </div>,
-    document.body,
+    </Blatt>
   )
 }

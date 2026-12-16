@@ -75,7 +75,8 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
   const getraenkeMl = getraenke.reduce((a, e) => a + (e.ml ?? 0), 0)
   const getrunken = (wasser?.ml ?? 0) + getraenkeMl
   const kcal = summe(getraenke.filter((e) => !e.gramm)).kcal
-  const glaeser = Math.max(1, Math.round(einst.wasser_ziel_ml / 250))
+  const glas = einst.glaeser[0] ?? { name: 'Glas', ml: 250 }
+  const glaeser = Math.max(1, Math.min(16, Math.round(einst.wasser_ziel_ml / glas.ml)))
   const kz = getraenke.reduce((a, e) => { const x = koffeinZucker(e); return { mg: a.mg + x.mg, zucker: a.zucker + x.zucker } }, { mg: 0, zucker: 0 })
   const istHeute = tag === datumKey()
 
@@ -189,10 +190,10 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
                   <div className="klein">Wasser {fmt(wasserMl / 1000, 2)} l · Getränke {fmt((getrunken - wasserMl) / 1000, 2)} l · {fmt(kcal)} kcal</div>
                 </div>
               </div>
-              <button className="sekundaer rund" aria-label="250 ml Wasser abziehen" onClick={() => wasserPlus(-250)} disabled={!wasserMl}>−</button>
+              <button className="sekundaer rund" aria-label={`${glas.ml} ml Wasser abziehen`} onClick={() => wasserPlus(-glas.ml)} disabled={!wasserMl}>−</button>
             </div>
             <div className="wasser-glaeser" aria-hidden="true">
-              {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / 250) ? 'voll' : ''} />)}
+              {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / glas.ml) ? 'voll' : ''} />)}
             </div>
             {(kz.mg > 0 || kz.zucker > 0) && (
               <div className="koffein-zeile">
@@ -201,10 +202,9 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
               </div>
             )}
             <div className="wasser-schnell">
-              <button onClick={() => wasserPlus(250)}>+ 250<span>Glas Wasser</span></button>
-              <button onClick={() => wasserPlus(330)}>+ 330<span>kleine Fl.</span></button>
-              <button onClick={() => wasserPlus(500)}>+ 500<span>Flasche</span></button>
-              <button onClick={() => wasserPlus(1000)}>+ 1 l<span>große Fl.</span></button>
+              {einst.glaeser.map((g, i) => (
+                <button key={i} onClick={() => wasserPlus(g.ml)} aria-label={`${g.name} Wasser, ${g.ml} ml`}>+ {g.ml >= 1000 ? `${fmt(g.ml / 1000, 1)} l` : g.ml}<span>{g.name}</span></button>
+              ))}
             </div>
             <div className="plus-zeile">
               <ZahlFeld wert={eigeneMl} stellen={0} setWert={setEigeneMl} placeholder="Wasser: eigene ml" aria-label="Eigene Menge Wasser in ml" />

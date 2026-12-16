@@ -4,12 +4,13 @@ import { db, datumKey, ladeEinstellungen, type Einstellungen, type Gewicht } fro
 import { AKTIVITAET, ZIELE, alter, berechneBedarf, mitBerechnetenZielen, profilVollstaendig } from '../bedarf'
 import Icon from '../ui/Icon'
 import { fmt, zuDatum } from '../ui/format'
-import ZahlFeld, { zahlLesen } from '../ui/ZahlFeld'
+import ZahlFeld from '../ui/ZahlFeld'
+import { zahlLesen } from '../ui/zahl'
 import { echterVerbrauch, gewichtTrend, zieleAusVerbrauch } from '../auswertung'
 import { profilLinkErstellen } from '../profilLink'
 import { toast } from '../ui/toast'
 
-function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
+export function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
   const [aktiv, setAktiv] = useState<number>()
   if (werte.length < 2) return <p className="klein">Ab zwei Einträgen siehst du hier deinen Verlauf.</p>
   const B = 340, H = 150, L = 34, R = 10, O = 12, U = 22

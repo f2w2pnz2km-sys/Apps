@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { db, eigenesAlsLebensmittel } from '../db'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
 import { baueIndex, norm, summieren, textErkennen } from '../erkennung/text'
@@ -7,7 +6,7 @@ import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
 import { toast } from '../ui/toast'
-import { useRunterwischen } from '../ui/runterwischen'
+import Blatt from '../ui/Blatt'
 
 /** Rezept aus Zutaten anlegen: „500 g Nudeln, 400 g Hackfleisch, 1 Glas Tomatensoße“ → pro Portion */
 export default function RezeptBlatt({ index, zu, gespeichert }: {
@@ -46,12 +45,8 @@ export default function RezeptBlatt({ index, zu, gespeichert }: {
     gespeichert(eigenesAlsLebensmittel({ ...eintrag, id: id as number }))
   }
 
-  const wischRef = useRunterwischen(zu)
-
-  return createPortal(
-    <div className="blatt-hg" onClick={zu}>
-      <div ref={wischRef} className="blatt" role="dialog" aria-label="Rezept anlegen" onClick={(ev) => ev.stopPropagation()}>
-        <div className="blatt-griff" />
+  return (
+    <Blatt zu={zu} label="Rezept anlegen">
         <div className="karte-kopf">
           <h2 style={{ margin: 0 }}>Rezept anlegen</h2>
           <button className="geist rund" aria-label="Schließen" onClick={zu}><Icon name="x" /></button>
@@ -89,8 +84,6 @@ export default function RezeptBlatt({ index, zu, gespeichert }: {
         {fehler && <p className="fehler">{fehler}</p>}
         <button className="gross" disabled={!teile.length} onClick={speichern}>Speichern & Menge wählen</button>
         <p className="klein" style={{ textAlign: 'center' }}>Landet unter „Meine“ und wird beim Tippen erkannt – auch „halbe Portion Omas Lasagne“.</p>
-      </div>
-    </div>,
-    document.body,
+    </Blatt>
   )
 }

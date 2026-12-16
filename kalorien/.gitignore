@@ -25,3 +25,4 @@ dist-ssr
 
 # beim Build erzeugt
 public/clip/
+tests/e2e/ausgabe/

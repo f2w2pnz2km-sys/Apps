@@ -1,6 +1,6 @@
 import { profilVollstaendig } from '../bedarf'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, datumKey, eintraegeKopieren, ladeEinstellungen, summe, wasserHinzu, istWasserEintrag, type MahlzeitTyp } from '../db'
+import { db, datumKey, einstellungenSetzen, ladeEinstellungen, summe, wasserHinzu, istWasserEintrag, type Eintrag, type HeuteKarte, type MahlzeitTyp } from '../db'
 import { checkinErledigt, checkinFaellig, echterVerbrauch, serie } from '../auswertung'
 import { toast } from '../ui/toast'
 import { useState } from 'react'
@@ -11,9 +11,20 @@ import { tagMikro } from '../mikroTag'
 import { NS_NACH_KEY, tagesziel, type MikroKey } from '../mikro'
 import AlkoholZeile from '../ui/AlkoholZeile'
 import Icon from '../ui/Icon'
-import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart } from '../ui/format'
+import WischZeile from '../ui/WischZeile'
+import Kalender from '../ui/Kalender'
+import { eingabe, menue } from '../ui/dialoge'
+import { useSeitenWischen } from '../ui/wischen'
+import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart, zuDatum } from '../ui/format'
+import { eintragMenue, kopierenAuf, loeschen, nochmalHeute, verschieben } from '../eintragAktionen'
+import { vorlageSpeichern } from '../vorlagen'
+import { typNachUhrzeit } from '../mahlzeit'
+import { genugFuerVorschlaege, vorschlaegeLaden } from '../vorschlaege'
+import { vorschlagEintragen } from '../vorschlagEintragen'
+import { sicherungSpeichern } from '../sicherung'
 
 const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
+const SICHERUNG_TAGE = 14
 
 function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
   const r = 74
@@ -22,7 +33,7 @@ function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
   const rest = Math.round(ziel - gegessen)
   const ueber = rest < 0
   return (
-    <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${fmt(gegessen)} von ${fmt(ziel)} kcal gegessen`}>
+    <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${fmt(Math.abs(rest))} kcal ${ueber ? 'über dem Ziel' : 'übrig'}, ${fmt(gegessen)} von ${fmt(ziel)} gegessen`}>
       <defs>
         <linearGradient id="ring-verlauf" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" className="ring-verlauf-1" />
@@ -30,10 +41,8 @@ function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
         </linearGradient>
       </defs>
       <circle cx="86" cy="86" r={r} className="ring-bg" strokeWidth="14" />
-      {anteil > 0 && (
-        <circle cx="86" cy="86" r={r} className={ueber ? 'ring-fg ueber' : 'ring-fg'} strokeWidth="14"
-          strokeDasharray={`${anteil * u} ${u}`} transform="rotate(-90 86 86)" />
-      )}
+      <circle cx="86" cy="86" r={r} className={ueber ? 'ring-fg ueber' : 'ring-fg'} strokeWidth="14" style={{ opacity: anteil > 0 ? 1 : 0 }}
+        strokeDasharray={`${anteil * u} ${u}`} transform="rotate(-90 86 86)" />
       <text x="86" y="86" textAnchor="middle" className="ring-zahl">{fmt(Math.abs(rest))}</text>
       <text x="86" y="108" textAnchor="middle" className="ring-label">{ueber ? 'kcal drüber' : 'kcal übrig'}</text>
     </svg>
@@ -44,7 +53,7 @@ function Makro({ label, wert, ziel, farbe }: { label: string; wert: number; ziel
   return (
     <div>
       <div className="makro-kopf"><span>{label}</span></div>
-      <div className="balken-bahn" role="meter" aria-label={label} aria-valuenow={Math.round(wert)} aria-valuemax={ziel}>
+      <div className="balken-bahn" role="meter" aria-label={label} aria-valuenow={Math.round(wert)} aria-valuemin={0} aria-valuemax={ziel}>
         <div className="balken-fuell" style={{ width: `${Math.min(100, ziel ? (wert / ziel) * 100 : 0)}%`, background: farbe }} />
       </div>
       <div className="makro-wert">{Math.round(wert)} <span className="klein">/ {ziel} g</span></div>
@@ -52,123 +61,145 @@ function Makro({ label, wert, ziel, farbe }: { label: string; wert: number; ziel
   )
 }
 
-const istHeuteCheck = (tag: string) => tag === datumKey()
+/** Schmale Zeile unter dem Ring: bis zu 2 Vorschläge passend zur Uhrzeit */
+function VorschlagZeile({ typ, tag }: { typ: MahlzeitTyp; tag: string }) {
+  const daten = useLiveQuery(async () => ((await genugFuerVorschlaege(typ)) ? (await vorschlaegeLaden(typ)).slice(0, 2) : []), [typ, tag])
+  if (!daten?.length) return null
+  return (
+    <div className="vorschlag-zeile" data-kein-wischen>
+      {daten.map((v) => (
+        <button key={v.schluessel} className="vorschlag-pille" onClick={() => vorschlagEintragen(v, tag, typ)} aria-label={`${v.titel} eintragen, ${fmt(v.kcal)} kcal`}>
+          <span className="vorschlag-text"><b>{v.titel}</b> · {fmt(v.kcal)} kcal</span>
+          <span className="vorschlag-plus"><Icon name="plus" size={16} /></span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: string) => void; geh: (a: Ansicht) => void }) {
   const eintraege = useLiveQuery(() => db.eintraege.where('datum').equals(tag).sortBy('zeitpunkt'), [tag])
   const ziel = useLiveQuery(ladeEinstellungen)
   const wasser = useLiveQuery(() => db.wasser.get(tag), [tag])
+  const tagInfo = useLiveQuery(() => db.tage.get(tag), [tag])
   const vortag = useLiveQuery(() => db.eintraege.where('datum').equals(tagVerschieben(tag, -1)).sortBy('zeitpunkt'), [tag]) ?? []
   const folge = useLiveQuery(serie, []) ?? 0
-  const woStart = wochenStart(tag)
+  const anzahlGesamt = useLiveQuery(() => db.eintraege.count(), []) ?? 0
+  const woStart = wochenStart(tag, ziel?.wochenstart)
   const wocheVorher = useLiveQuery(() => db.eintraege.where('datum').between(woStart, tag, true, false).toArray(), [woStart, tag]) ?? []
   const echt = useLiveQuery(echterVerbrauch, [])
   const [checkinWeg, setCheckinWeg] = useState(false)
+  const [sicherungWeg, setSicherungWeg] = useState(() => Number(localStorage.getItem('snapkcal-sicherung-spaeter') ?? 0) > Date.now())
   const [naehrOffen, setNaehrOffen] = useState(false)
+  const [jetzt] = useState(() => Date.now())
+  const [kalender, setKalender] = useState<{ zweck: 'tag' } | { zweck: 'verschieben'; e: Eintrag } | { zweck: 'kopieren'; liste: Eintrag[]; typ?: MahlzeitTyp }>()
   const [installHinweis, setInstallHinweis] = useState(
     () => !matchMedia('(display-mode: standalone)').matches
       && !(navigator as Navigator & { standalone?: boolean }).standalone
       && localStorage.getItem('snapkcal-install-weg') !== '1',
   )
-  if (!ziel || !eintraege) return null
+  const heute = datumKey()
+  const istHeute = tag === heute
+  const wisch = useSeitenWischen<HTMLDivElement>({
+    ignorieren: '.wisch-zeile, .vorschlag-zeile',
+    kann: (r) => (r === 1 ? tag < heute : true),
+    wechsel: (r) => setTag(tagVerschieben(tag, r)),
+  })
+
+  if (!ziel || !eintraege) {
+    return (
+      <section>
+        <div className="platzhalter" style={{ height: 44, width: '50%', margin: '0 auto 24px' }} />
+        <div className="platzhalter" style={{ height: 320 }} />
+        <div className="platzhalter" style={{ height: 90 }} />
+      </section>
+    )
+  }
   const s = summe(eintraege)
-  const istHeute = tag === datumKey()
-  // Wochen-Budget: was an den Vortagen (Mo bis gestern) übrig blieb oder zu viel war, verteilt sich auf die restlichen Tage
-  const tagNr = Math.round((new Date(tag).getTime() - new Date(woStart).getTime()) / 864e5) // Mo = 0
+  // Wochen-Budget: was an den Vortagen übrig blieb oder zu viel war, verteilt sich auf die restlichen Tage
+  const tagNr = Math.round((new Date(tag).getTime() - new Date(woStart).getTime()) / 864e5)
   const wocheGegessen = summe(wocheVorher).kcal
   const wochenZiel = ziel.kcal_ziel * 7
   const tagZiel = ziel.wochen_budget
     ? Math.round(Math.min(ziel.kcal_ziel * 1.3, Math.max(ziel.kcal_ziel * 0.7, (wochenZiel - wocheGegessen) / (7 - tagNr))) / 10) * 10
     : ziel.kcal_ziel
   const rest = Math.round(tagZiel - s.kcal)
-  const neueZiele = istHeuteCheck(tag) && !checkinWeg ? checkinFaellig(ziel, echt) : undefined
+  const neueZiele = istHeute && !checkinWeg ? checkinFaellig(ziel, echt) : undefined
   const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
   const wasserMl = (wasser?.ml ?? 0) + eintraege.filter(istWasserEintrag).reduce((a, e) => a + (e.ml ?? 0), 0)
   const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
   const getrunken = (wasser?.ml ?? 0) + getraenkeMl
-  const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / 250))
+  const glas = ziel.glaeser[0] ?? { name: 'Glas', ml: 250 }
+  const glaeser = Math.max(1, Math.round(ziel.wasser_ziel_ml / glas.ml))
   const mikroTag = tagMikro(eintraege)
   const vorschau = (['bal', 'zuc', 'sal'] as MikroKey[]).map((k) => {
     const n = NS_NACH_KEY.get(k)!
     return { k, n, wert: mikroTag.summe[k] ?? 0, ziel: tagesziel(n, ziel.geschlecht) }
   })
+  const jetztTyp = typNachUhrzeit(ziel.uhrzeiten)
+  const tageSeitSicherung = ziel.letzte_sicherung ? (jetzt - ziel.letzte_sicherung) / 864e5 : Infinity
 
-  // Ein Satz, der sagt, was als Nächstes zählt
+  // Höchstens ein Hinweis gleichzeitig (wichtigster zuerst)
+  let hinweis: 'checkin' | 'profil' | 'sicherung' | 'install' | 'tipp' = 'tipp'
+  if (neueZiele && echt) hinweis = 'checkin'
+  else if (!profilVollstaendig(ziel)) hinweis = 'profil'
+  else if (istHeute && !sicherungWeg && anzahlGesamt >= 20 && tageSeitSicherung > SICHERUNG_TAGE) hinweis = 'sicherung'
+  else if (installHinweis && istHeute) hinweis = 'install'
+
+  // Ein Satz, der sagt, was als Nächstes zählt (freundlich, ohne Druck)
   let tipp: { text: string; warn?: boolean } | undefined
   if (!istHeute) {
     tipp = eintraege.length
       ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(tagZiel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
       : { text: 'An diesem Tag ist nichts eingetragen. Über das + bei einer Mahlzeit kannst du nachtragen.' }
   } else if (!eintraege.length) {
-    tipp = { text: `Dein Ziel heute: ${fmt(tagZiel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten grün = Essen, blau = Trinken.` }
+    tipp = { text: `Dein Ziel heute: ${fmt(tagZiel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten: Gabel = Essen erfassen, Glas = Trinken.` }
   } else if (rest < 0) {
-    tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Drama – über die Woche zählt der Schnitt.`, warn: true }
+    tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Problem – über die Woche zählt der Schnitt.` }
   } else if (eiweissRest > 25) {
     tipp = { text: `Noch ${fmt(rest)} kcal übrig. Beim Eiweiß fehlen ${eiweissRest} g – z. B. Skyr, Quark, Hähnchen oder Eier.` }
   } else {
-    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Eiweiß ist ${eiweissRest <= 0 ? 'geschafft' : 'fast geschafft'} 💪` }
+    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Eiweiß ist ${eiweissRest <= 0 ? 'geschafft' : 'fast geschafft'}.` }
   }
 
-  return (
-    <section>
-      <header className="tag-kopf">
-        <button className="pfeil" aria-label="Vorheriger Tag" onClick={() => setTag(tagVerschieben(tag, -1))}><Icon name="links" /></button>
-        <h1>{tagTitel(tag)}</h1>
-        <button className="pfeil" aria-label="Nächster Tag" disabled={istHeute} onClick={() => setTag(tagVerschieben(tag, 1))}><Icon name="rechts" /></button>
-      </header>
-      <div className="kopf-zeile">
-        <span className="unterzeile">{tagUnterzeile(tag)}</span>
-        {istHeute && folge >= 2 && (
-          <span className="serie" title="Tage in Folge mit Einträgen"><Icon name="flamme" size={14} />{folge} Tage in Folge</span>
-        )}
-      </div>
+  async function tagMenue() {
+    const w = await menue(tagTitel(tag), [
+      { label: tagInfo?.vollstaendig ? 'Nicht mehr als vollständig markieren' : 'Tag ist vollständig eingetragen', wert: 'voll' },
+      { label: tagInfo?.notiz ? 'Notiz ändern' : 'Notiz zum Tag', wert: 'notiz' },
+      ...(eintraege!.length ? [{ label: 'Ganzen Tag kopieren nach …', wert: 'kopieren' }] : []),
+      { label: 'Kalender', wert: 'kalender' },
+    ])
+    if (w === 'voll') {
+      await db.tage.put({ ...tagInfo, datum: tag, vollstaendig: !tagInfo?.vollstaendig })
+      toast(tagInfo?.vollstaendig ? 'Markierung entfernt' : 'Als vollständig markiert – zählt im Verlauf sicher mit')
+    }
+    if (w === 'notiz') {
+      const n = await eingabe({ titel: 'Notiz zum Tag', text: 'Z. B. „Geburtstag“, „krank“, „viel Sport“.', ok: 'Speichern', eingabe: { wert: tagInfo?.notiz ?? '', placeholder: 'Notiz' } })
+      if (n !== undefined) await db.tage.put({ ...tagInfo, datum: tag, notiz: n.trim() || undefined })
+    }
+    if (w === 'kopieren') setKalender({ zweck: 'kopieren', liste: eintraege! })
+    if (w === 'kalender') setKalender({ zweck: 'tag' })
+  }
 
-      {installHinweis && (
-        <div className="karte profil-banner">
-          <div>
-            <h2 style={{ marginBottom: 4 }}>Als App installieren</h2>
-            <div className="klein">In Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann startet SnapKcal wie eine echte App und deine Daten sind sicherer.</div>
-          </div>
-          <button className="geist" aria-label="Hinweis ausblenden" onClick={() => { localStorage.setItem('snapkcal-install-weg', '1'); setInstallHinweis(false) }}><Icon name="x" /></button>
-        </div>
-      )}
+  async function mahlzeitMenue(typ: MahlzeitTyp, liste: Eintrag[]) {
+    const w = await menue(typ, [
+      { label: 'Als Vorlage speichern', wert: 'vorlage' },
+      { label: 'Auf anderen Tag kopieren …', wert: 'kopieren' },
+      { label: 'Heute nochmal essen', wert: 'nochmal' },
+      { label: 'Alle löschen', wert: 'loeschen', gefahr: true },
+    ])
+    if (w === 'vorlage') {
+      const name = await eingabe({ titel: 'Als Vorlage speichern', text: `${liste.length} ${liste.length === 1 ? 'Eintrag' : 'Einträge'} · ${fmt(summe(liste).kcal)} kcal. Danach mit einem Tipp in Erfassen eintragen.`, ok: 'Speichern', eingabe: { wert: `Mein ${typ === 'Abend' ? 'Abendessen' : typ === 'Mittag' ? 'Mittagessen' : typ}` } })
+      if (name !== undefined) { await vorlageSpeichern(name, typ, liste); toast(`Vorlage „${name || typ}“ gespeichert`) }
+    }
+    if (w === 'kopieren') setKalender({ zweck: 'kopieren', liste, typ })
+    if (w === 'nochmal') await kopierenAuf(liste, heute)
+    if (w === 'loeschen') await loeschen(liste)
+  }
 
-      {!profilVollstaendig(ziel) && (
-        <div className="karte profil-banner">
-          <div>
-            <h2 style={{ marginBottom: 4 }}>Dein Bedarf fehlt noch</h2>
-            <div className="klein">Geschlecht, Größe, Gewicht und Geburtsdatum eintragen – dann rechnet die App deine Ziele aus.</div>
-          </div>
-          <button onClick={() => geh({ screen: 'ziele' })}>Los</button>
-        </div>
-      )}
-
-      {neueZiele && echt && (
-        <div className="karte checkin">
-          <h2 style={{ marginBottom: 4 }}>Wochen-Check-in</h2>
-          <div className="klein">
-            Laut deinem Gewichtstrend und Essen verbrauchst du ca. <b>{fmt(echt.kcal)} kcal</b> am Tag.
-            Neues Tagesziel: <b>{fmt(neueZiele.kcal_ziel)} kcal</b> statt {fmt(ziel.kcal_ziel)}.
-          </div>
-          <div className="knoepfe">
-            <button onClick={async () => {
-              await db.einstellungen.put({ ...ziel, ...neueZiele, ziele_auto: false })
-              checkinErledigt(); setCheckinWeg(true)
-              toast(`Neues Ziel: ${fmt(neueZiele.kcal_ziel)} kcal`)
-            }}>Übernehmen</button>
-            <button className="sekundaer" onClick={() => { checkinErledigt(); setCheckinWeg(true) }}>Später</button>
-          </div>
-        </div>
-      )}
-
-      {tipp && (
-        <div className={tipp.warn ? 'tipp warn' : 'tipp'}>
-          <Icon name={tipp.warn ? 'info' : 'funken'} size={20} />
-          <span>{tipp.text}</span>
-        </div>
-      )}
-
-      <div className="karte klickbar" role="button" tabIndex={0} aria-label="Alle Nährstoffe anzeigen"
+  const karten: Record<HeuteKarte, React.ReactNode> = {
+    bilanz: (
+      <div key="bilanz" className="karte klickbar bilanz-karte" role="button" tabIndex={0} aria-label="Alle Nährstoffe anzeigen"
         onClick={() => setNaehrOffen(true)} onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && setNaehrOffen(true)}>
         <div className="bilanz">
           <div className="bilanz-seite">
@@ -198,12 +229,14 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
               {n.name} <b>{fmt(wert, wert < 10 ? 1 : 0)}</b>/{z} g
             </span>
           ))}
-          <span className="mikro-mehr">Vitamine & Mineralstoffe <Icon name="rechts" size={16} /></span>
+          <span className="mikro-mehr">Mehr <Icon name="rechts" size={16} /></span>
         </div>
       </div>
-      {naehrOffen && <NaehrstoffBlatt tag={tag} eintraege={eintraege} ziel={ziel} kcalZiel={tagZiel} zu={() => setNaehrOffen(false)} />}
-
-      <div className="karte">
+    ),
+    vorschlaege: istHeute && ziel.vorschlaege_heute && !eintraege.some((e) => e.typ === jetztTyp)
+      ? <VorschlagZeile key="vorschlaege" typ={jetztTyp} tag={tag} /> : null,
+    wasser: (
+      <div key="wasser" className="karte">
         <div className="wasser">
           <div className="wasser-info">
             <div className="wasser-icon"><Icon name="wasser" /></div>
@@ -213,77 +246,178 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             </div>
           </div>
           <div className="wasser-knoepfe">
-            <button className="sekundaer rund" aria-label="250 ml abziehen" onClick={() => wasserHinzu(-250, tag)} disabled={!wasserMl}>−</button>
-            <button onClick={() => wasserHinzu(250, tag)}>+ Glas</button>
+            <button className="sekundaer rund" aria-label={`${glas.ml} ml Wasser abziehen`} onClick={() => wasserHinzu(-glas.ml, tag)} disabled={!wasserMl}>−</button>
+            <button onClick={() => wasserHinzu(glas.ml, tag)} aria-label={`${glas.name} Wasser, ${glas.ml} ml`}>+ {glas.name}</button>
           </div>
         </div>
         <div className="wasser-glaeser" aria-hidden="true">
-          {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / 250) ? 'voll' : ''} />)}
+          {Array.from({ length: Math.min(16, glaeser) }, (_, i) => <span key={i} className={i < Math.round(getrunken / glas.ml) ? 'voll' : ''} />)}
         </div>
         <button className="getraenk-link" onClick={() => geh({ screen: 'trinken' })}>
           <Icon name="glas" size={18} /> Anderes Getränk eintragen
         </button>
       </div>
-
-      {MAHLZEITEN.map((typ) => {
-        const trinken = typ === 'Getränk'
-        const alle = eintraege.filter((e) => e.typ === typ)
-        // Getränk: Wasser als ein Block zusammenfassen, andere Getränke einzeln
-        const liste = trinken ? alle.filter((e) => !istWasserEintrag(e)) : alle
-        const wasserAnzahl = alle.length - liste.length
-        if (trinken && !alle.length && !wasserMl) return null
-        const k = Math.round(summe(liste).kcal)
-        const gesternListe = vortag.filter((e) => e.typ === typ)
-        return (
-          <div key={typ} className="karte mahlzeit">
-            <div className="mahlzeit-kopf">
-              <div>
-                <h3>{typ}</h3>
-                <div className="klein">{trinken ? `${fmt(getrunken / 1000, 2)} l getrunken · ${fmt(k)} kcal` : liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
+    ),
+    mahlzeiten: (
+      <div key="mahlzeiten">
+        {MAHLZEITEN.map((typ) => {
+          const trinken = typ === 'Getränk'
+          const alle = eintraege.filter((e) => e.typ === typ)
+          const liste = trinken ? alle.filter((e) => !istWasserEintrag(e)) : alle
+          const wasserAnzahl = alle.length - liste.length
+          if (trinken && !alle.length && !wasserMl) return null
+          const k = Math.round(summe(liste).kcal)
+          const gesternListe = vortag.filter((e) => e.typ === typ)
+          const jetzt = istHeute && typ === jetztTyp
+          return (
+            <div key={typ} className={jetzt ? 'karte mahlzeit jetzt' : 'karte mahlzeit'}>
+              <div className="mahlzeit-kopf">
+                <div>
+                  <h3>{typ}{jetzt && !liste.length && <span className="jetzt-marke">jetzt</span>}</h3>
+                  <div className="klein">{trinken ? `${fmt(getrunken / 1000, 2)} l getrunken · ${fmt(k)} kcal` : liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
+                </div>
+                <div className="mahlzeit-knoepfe">
+                  {liste.length > 0 && <button className="geist rund" aria-label={`Menü ${typ}`} onClick={() => mahlzeitMenue(typ, liste)}><Icon name="menue" size={20} /></button>}
+                  <button aria-label={`${typ} hinzufügen`} onClick={() => geh(typ === 'Getränk' ? { screen: 'trinken' } : { screen: 'erfassen', typ, tag })}><Icon name="plus" size={20} /></button>
+                </div>
               </div>
-              <button aria-label={`${typ} hinzufügen`} onClick={() => geh(typ === 'Getränk' ? { screen: 'trinken' } : { screen: 'erfassen', typ })}><Icon name="plus" size={20} /></button>
-            </div>
-            {!alle.length && !trinken && gesternListe.length > 0 && (
-              <button className="wie-gestern" onClick={async () => {
-                const n = await eintraegeKopieren(gesternListe, tag)
-                toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} vom Vortag übernommen`)
-              }}>
-                <Icon name="plus" size={16} /> Wie am Vortag: {gesternListe.map((e) => e.name).join(', ').slice(0, 40)} · {fmt(summe(gesternListe).kcal)} kcal
-              </button>
-            )}
-            {(liste.length > 0 || (trinken && wasserMl > 0)) && (
-              <div className="eintraege">
-                {trinken && wasserMl > 0 && (
-                  <button className="eintrag" onClick={() => geh({ screen: 'trinken' })}>
-                    <div className="eintrag-foto wasser-block"><Icon name="wasser" size={22} /></div>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="eintrag-name">Wasser · {fmt(wasserMl / 1000, 2)} l</div>
-                      <div className="klein">{wasserAnzahl ? `${wasserAnzahl}× eingetragen` : 'getrunken'}</div>
-                    </div>
-                    <div className="eintrag-kcal">0<div className="klein">kcal</div></div>
-                  </button>
-                )}
-                {liste.map((e) => (
-                  <button key={e.id} className="eintrag" onClick={() => geh({ screen: 'bearbeiten', id: e.id! })}>
-                    <FotoBild fotoId={e.fotoId} className="eintrag-foto" />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="eintrag-name">{e.name}</div>
-                      <div className="klein">
-                        {new Date(e.zeitpunkt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
-                        {e.ml ? ` · ${fmt(e.ml / 1000, 2)} l` : ''}
-                        {' · '}E {Math.round(e.eiweiss_g)} · KH {Math.round(e.kohlenhydrate_g)} · F {Math.round(e.fett_g)}
+              {!alle.length && !trinken && gesternListe.length > 0 && (
+                <button className="wie-gestern" onClick={() => kopierenAuf(gesternListe, tag)}>
+                  <Icon name="plus" size={16} /> Wie am Vortag: {gesternListe.map((e) => e.name).join(', ').slice(0, 40)} · {fmt(summe(gesternListe).kcal)} kcal
+                </button>
+              )}
+              {(liste.length > 0 || (trinken && wasserMl > 0)) && (
+                <div className="eintraege">
+                  {trinken && wasserMl > 0 && (
+                    <button className="eintrag" onClick={() => geh({ screen: 'trinken' })}>
+                      <div className="eintrag-foto wasser-block"><Icon name="wasser" size={22} /></div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="eintrag-name">Wasser · {fmt(wasserMl / 1000, 2)} l</div>
+                        <div className="klein">{wasserAnzahl ? `${wasserAnzahl}× eingetragen` : 'getrunken'}</div>
                       </div>
-                    </div>
-                    <div className="eintrag-kcal">{fmt(e.kcal)}<div className="klein">kcal</div></div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
+                      <div className="eintrag-kcal">0<div className="klein">kcal</div></div>
+                    </button>
+                  )}
+                  {liste.map((e) => (
+                    <WischZeile key={e.id} label={`${e.name}, ${fmt(e.kcal)} kcal. Wischen: links löschen, rechts nochmal essen. Lange drücken für mehr.`}
+                      klick={() => geh({ screen: 'bearbeiten', id: e.id! })}
+                      links={() => loeschen([e])}
+                      rechts={() => nochmalHeute(e)}
+                      lang={async () => { if ((await eintragMenue(e, () => geh({ screen: 'bearbeiten', id: e.id! }))) === 'tag') setKalender({ zweck: 'verschieben', e }) }}>
+                      <FotoBild fotoId={e.fotoId} className="eintrag-foto" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="eintrag-name">{e.name}</div>
+                        <div className="klein">
+                          {new Date(e.zeitpunkt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+                          {e.ml ? ` · ${fmt(e.ml / 1000, 2)} l` : ''}
+                          {' · '}E {Math.round(e.eiweiss_g)} · KH {Math.round(e.kohlenhydrate_g)} · F {Math.round(e.fett_g)}
+                        </div>
+                      </div>
+                      <div className="eintrag-kcal">{fmt(e.kcal)}<div className="klein">kcal</div></div>
+                    </WischZeile>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    ),
+    alkohol: <AlkoholZeile key="alkohol" tag={tag} />,
+  }
 
-      <AlkoholZeile tag={tag} />
+  return (
+    <section ref={wisch} className="wisch-flaeche">
+      <header className="tag-kopf">
+        <button className="pfeil" aria-label="Vorheriger Tag" onClick={() => setTag(tagVerschieben(tag, -1))}><Icon name="links" /></button>
+        <button className="tag-titel" onClick={() => setKalender({ zweck: 'tag' })} aria-label={`${tagUnterzeile(tag)} – Kalender öffnen`}>
+          <h1>{tagTitel(tag)}</h1>
+          <Icon name="kalender" size={16} />
+        </button>
+        <button className="pfeil" aria-label="Nächster Tag" disabled={istHeute} onClick={() => setTag(tagVerschieben(tag, 1))}><Icon name="rechts" /></button>
+      </header>
+      <div className="kopf-zeile">
+        <span className="unterzeile">{zuDatum(tag).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })}</span>
+        {istHeute && ziel.serie_zeigen && folge >= 2 && (
+          <span className="serie" title="Tage in Folge mit Einträgen"><Icon name="flamme" size={14} />{folge} Tage in Folge</span>
+        )}
+        {tagInfo?.vollstaendig && <span className="serie"><Icon name="check" size={14} />vollständig</span>}
+        <button className="geist rund klein-rund" aria-label="Menü für diesen Tag" onClick={tagMenue}><Icon name="menue" size={20} /></button>
+      </div>
+      {tagInfo?.notiz && <p className="tag-notiz"><Icon name="stift" size={14} /> {tagInfo.notiz}</p>}
+
+      {hinweis === 'install' && (
+        <div className="karte profil-banner">
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Als App installieren</h2>
+            <div className="klein">In Safari unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann startet SnapKcal wie eine echte App und deine Daten sind sicherer.</div>
+          </div>
+          <button className="geist" aria-label="Hinweis ausblenden" onClick={() => { localStorage.setItem('snapkcal-install-weg', '1'); setInstallHinweis(false) }}><Icon name="x" /></button>
+        </div>
+      )}
+      {hinweis === 'profil' && (
+        <div className="karte profil-banner">
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Dein Bedarf fehlt noch</h2>
+            <div className="klein">Geschlecht, Größe, Gewicht und Geburtsdatum eintragen – dann rechnet die App deine Ziele aus.</div>
+          </div>
+          <button onClick={() => geh({ screen: 'ziele' })}>Los</button>
+        </div>
+      )}
+      {hinweis === 'sicherung' && (
+        <div className="karte profil-banner">
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Zeit für eine Sicherung</h2>
+            <div className="klein">{Number.isFinite(tageSeitSicherung) ? `Letzte Sicherung vor ${Math.floor(tageSeitSicherung)} Tagen.` : 'Noch keine Sicherung gemacht.'} Eine Datei in „Dateien“ oder iCloud schützt deine Einträge.</div>
+          </div>
+          <div className="knoepfe-senkrecht">
+            <button onClick={() => sicherungSpeichern(true).then(() => toast('Sicherung gespeichert'))}>Sichern</button>
+            <button className="geist" onClick={() => { localStorage.setItem('snapkcal-sicherung-spaeter', String(Date.now() + 3 * 864e5)); setSicherungWeg(true) }}>Später</button>
+          </div>
+        </div>
+      )}
+      {hinweis === 'checkin' && neueZiele && echt && (
+        <div className="karte checkin">
+          <h2 style={{ marginBottom: 4 }}>Wochen-Check-in</h2>
+          <div className="klein">
+            Laut deinem Gewichtstrend und Essen verbrauchst du ca. <b>{fmt(echt.kcal)} kcal</b> am Tag.
+            Neues Tagesziel: <b>{fmt(neueZiele.kcal_ziel)} kcal</b> statt {fmt(ziel.kcal_ziel)}.
+          </div>
+          <div className="knoepfe">
+            <button onClick={async () => {
+              await einstellungenSetzen({ ...neueZiele, ziele_auto: false })
+              checkinErledigt(); setCheckinWeg(true)
+              toast(`Neues Ziel: ${fmt(neueZiele.kcal_ziel)} kcal`)
+            }}>Übernehmen</button>
+            <button className="sekundaer" onClick={() => { checkinErledigt(); setCheckinWeg(true) }}>Später</button>
+          </div>
+        </div>
+      )}
+      {hinweis === 'tipp' && tipp && (
+        <div className={tipp.warn ? 'tipp warn' : 'tipp'}>
+          <Icon name={tipp.warn ? 'info' : 'funken'} size={20} />
+          <span>{tipp.text}</span>
+        </div>
+      )}
+
+      {ziel.heute_karten.filter((k) => k.an).map((k) => karten[k.id])}
+
+      {naehrOffen && <NaehrstoffBlatt tag={tag} eintraege={eintraege} ziel={ziel} kcalZiel={tagZiel} zu={() => setNaehrOffen(false)} />}
+      {kalender && (
+        <Kalender
+          tag={kalender.zweck === 'tag' ? tag : heute}
+          wochenstart={ziel.wochenstart}
+          titel={kalender.zweck === 'tag' ? 'Tag wählen' : kalender.zweck === 'verschieben' ? `„${kalender.e.name}“ verschieben auf …` : 'Kopieren auf …'}
+          zu={() => setKalender(undefined)}
+          wahl={async (t) => {
+            const k = kalender
+            setKalender(undefined)
+            if (k.zweck === 'tag') setTag(t)
+            if (k.zweck === 'verschieben') await verschieben(k.e, t)
+            if (k.zweck === 'kopieren') await kopierenAuf(k.liste, t, k.typ)
+          }}
+        />
+      )}
     </section>
   )
 }

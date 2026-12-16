@@ -4,8 +4,9 @@ import { db, datumKey, ladeEinstellungen, summe } from '../db'
 import Icon from '../ui/Icon'
 import { topLebensmittel } from '../auswertung'
 import { fmt, kalenderwoche, tagVerschieben, zuDatum } from '../ui/format'
+import { Gewichtsverlauf } from './Ziele'
 
-type Zeitraum = 7 | 30
+type Zeitraum = 7 | 30 | 90
 
 interface Tag {
   datum: string
@@ -38,13 +39,13 @@ function Balkendiagramm({ tage, ziel, aktiv, setAktiv, heute }: {
         const h = t.kcal > 0 ? Math.max(4, H - U - y(t.kcal)) : 0
         const klasse = aktiv && t.datum !== aktiv ? 'balken leise' : 'balken'
         const d = zuDatum(t.datum)
-        const zeigeLabel = tage.length <= 7 || d.getDay() === 1
+        const zeigeLabel = tage.length <= 7 || (tage.length <= 31 ? d.getDay() === 1 : d.getDate() === 1)
         return (
           <g key={t.datum}>
             {h > 0 && <rect x={x} y={H - U - h} width={bw} height={h} rx={Math.min(4, bw / 2)} className={klasse} />}
             {zeigeLabel && (
               <text x={x + bw / 2} y={H - 6} textAnchor="middle" className="achse" style={t.datum === heute ? { fontWeight: 700, fill: 'var(--text)' } : undefined}>
-                {tage.length <= 7 ? d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '') : `${d.getDate()}.${d.getMonth() + 1}.`}
+                {tage.length <= 7 ? d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '') : tage.length > 31 ? d.toLocaleDateString('de-DE', { month: 'short' }) : `${d.getDate()}.${d.getMonth() + 1}.`}
               </text>
             )}
             <rect x={L + i * breit} y={0} width={breit} height={H} className="treffer"
@@ -64,20 +65,35 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
 
   const start = tagVerschieben(ende, -(zeitraum - 1))
   const einst = useLiveQuery(ladeEinstellungen)
+  const vorStart = tagVerschieben(start, -zeitraum)
   const eintraege = useLiveQuery(() => db.eintraege.where('datum').between(start, ende, true, true).toArray(), [start, ende])
-  if (!einst || !eintraege) return null
+  const davor = useLiveQuery(() => db.eintraege.where('datum').between(vorStart, start, true, false).toArray(), [vorStart, start])
+  const infos = useLiveQuery(async () => new Map((await db.tage.where('datum').between(vorStart, ende, true, true).toArray()).map((t) => [t.datum, t])), [vorStart, ende])
+  const gewichte = useLiveQuery(() => db.gewicht.where('datum').between(start, ende, true, true).toArray(), [start, ende])
+  if (!einst || !eintraege || !davor || !infos || !gewichte) {
+    return <section><div className="platzhalter" style={{ height: 50 }} /><div className="platzhalter" style={{ height: 180 }} /><div className="platzhalter" style={{ height: 220 }} /></section>
+  }
 
-  const tage: Tag[] = Array.from({ length: zeitraum }, (_, i) => {
-    const datum = tagVerschieben(start, i)
-    const liste = eintraege.filter((e) => e.datum === datum)
-    return { datum, anzahl: liste.length, ...summe(liste) }
+  const tageAus = (von: string, liste: typeof eintraege): Tag[] => Array.from({ length: zeitraum }, (_, i) => {
+    const datum = tagVerschieben(von, i)
+    const l = liste.filter((e) => e.datum === datum)
+    return { datum, anzahl: l.length, ...summe(l) }
   })
-  // Heute läuft noch – zählt erst ab morgen in Schnitt und Bilanz (außer es gibt sonst nichts)
-  const fertigeTage = tage.filter((t) => t.anzahl > 0 && t.datum < heute)
-  const ohneHeute = fertigeTage.length > 0 && tage.some((t) => t.datum === heute && t.anzahl > 0)
-  const erfasst = fertigeTage.length ? fertigeTage : tage.filter((t) => t.anzahl > 0)
+  const tage = tageAus(start, eintraege)
+  // Welche Tage zählen für den Schnitt? Gibt es als „vollständig“ markierte Tage, nur diese –
+  // sonst alle Tage mit Einträgen außer heute (läuft noch).
+  const zaehlende = (liste: Tag[]) => {
+    const voll = liste.filter((t) => infos.get(t.datum)?.vollstaendig && t.anzahl > 0)
+    if (voll.length) return { tage: voll, nurVoll: true }
+    const fertig = liste.filter((t) => t.anzahl > 0 && t.datum < heute)
+    return { tage: fertig.length ? fertig : liste.filter((t) => t.anzahl > 0), nurVoll: false }
+  }
+  const { tage: erfasst, nurVoll } = zaehlende(tage)
+  const ohneHeute = !nurVoll && erfasst.length > 0 && !erfasst.some((t) => t.datum === heute) && tage.some((t) => t.datum === heute && t.anzahl > 0)
   const n = erfasst.length
   const schnitt = (f: keyof Omit<Tag, 'datum'>) => (n ? erfasst.reduce((s, t) => s + t[f], 0) / n : 0)
+  const vorher = zaehlende(tageAus(vorStart, davor)).tage
+  const vorherSchnitt = vorher.length ? vorher.reduce((s, t) => s + t.kcal, 0) / vorher.length : undefined
   const kcalSchnitt = schnitt('kcal')
   const bilanz = erfasst.reduce((s, t) => s + (t.kcal - einst.kcal_ziel), 0)
   const e4 = schnitt('eiweiss_g') * 4, k4 = schnitt('kohlenhydrate_g') * 4, f9 = schnitt('fett_g') * 9
@@ -107,8 +123,9 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
       <div className="seitenkopf">
         <h1>Verlauf</h1>
         <div className="segment" role="tablist">
-          <button className={zeitraum === 7 ? 'aktiv' : ''} onClick={() => wechsle(7)}>7 Tage</button>
-          <button className={zeitraum === 30 ? 'aktiv' : ''} onClick={() => wechsle(30)}>30 Tage</button>
+          <button className={zeitraum === 7 ? 'aktiv' : ''} onClick={() => wechsle(7)}>Woche</button>
+          <button className={zeitraum === 30 ? 'aktiv' : ''} onClick={() => wechsle(30)}>Monat</button>
+          <button className={zeitraum === 90 ? 'aktiv' : ''} onClick={() => wechsle(90)}>3 Mon.</button>
         </div>
       </div>
 
@@ -125,7 +142,11 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
         <div className="kpi">
           <div className="kpi-label">Ø pro Tag</div>
           <div className="kpi-wert">{n ? fmt(kcalSchnitt) : '–'} <span className="klein">kcal</span></div>
-          <div className="klein">Ziel {fmt(einst.kcal_ziel)}</div>
+          <div className="klein">
+            {n && vorherSchnitt !== undefined
+              ? Math.abs(kcalSchnitt - vorherSchnitt) < 10 ? 'wie im Zeitraum davor' : `${kcalSchnitt - vorherSchnitt > 0 ? '+' : '−'}${fmt(Math.abs(kcalSchnitt - vorherSchnitt))} ggü. davor`
+              : `Ziel ${fmt(einst.kcal_ziel)}`}
+          </div>
         </div>
         <div className="kpi">
           <div className="kpi-label">Ø Eiweiß</div>
@@ -135,7 +156,7 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
         <div className="kpi">
           <div className="kpi-label">Tage erfasst</div>
           <div className="kpi-wert">{tage.filter((t) => t.anzahl > 0).length}<span className="klein"> / {tage.filter((t) => t.datum <= heute).length}</span></div>
-          <div className="klein">{ohneHeute ? 'Ø und Bilanz ohne heute' : 'nur Tage mit Einträgen zählen'}</div>
+          <div className="klein">{nurVoll ? 'Ø nur aus vollständigen Tagen' : ohneHeute ? 'Ø und Bilanz ohne heute' : 'nur Tage mit Einträgen zählen'}</div>
         </div>
         <div className="kpi">
           <div className="kpi-label">Bilanz zum Ziel</div>
@@ -163,6 +184,21 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
           </div>
         ) : null}
       </div>
+
+      {gewichte.length > 0 && (
+        <div className="karte">
+          <div className="karte-kopf">
+            <h2>Gewichtstrend</h2>
+            {gewichte.length > 1 && (
+              <span className="klein">{(() => {
+                const d = gewichte[gewichte.length - 1].kg - gewichte[0].kg
+                return `${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt(Math.abs(d), 1)} kg im Zeitraum`
+              })()}</span>
+            )}
+          </div>
+          <Gewichtsverlauf werte={gewichte} />
+        </div>
+      )}
 
       <div className="karte">
         <h2>Nährstoff-Verteilung</h2>
@@ -211,14 +247,17 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
 
       <div className="karte">
         <h2>Alle Tage</h2>
+        <p className="klein" style={{ marginTop: 0 }}>Halb eingetragene Tage verfälschen den Schnitt. Auf „Heute“ über ⋯ → „Tag ist vollständig“ markieren – dann zählen nur diese Tage.</p>
         <div className="liste">
           {tage.filter((t) => t.datum <= heute).reverse().map((t) => {
             const diff = t.kcal - einst.kcal_ziel
+            const info = infos.get(t.datum)
             return (
               <button key={t.datum} className="zeile" onClick={() => oeffneTag(t.datum)}>
-                <span>{zuDatum(t.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}</span>
+                <span>{zuDatum(t.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}{info?.vollstaendig && <Icon name="check" size={14} className="voll-haken" />}</span>
                 <span className="klein">
                   {t.anzahl ? `${t.anzahl} ${t.anzahl === 1 ? 'Eintrag' : 'Einträge'} · ${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))} zum Ziel` : 'nichts erfasst'}
+                  {info?.notiz ? ` · „${info.notiz}“` : ''}
                 </span>
                 <span className="zeile-wert">{t.anzahl ? `${fmt(t.kcal)}` : '–'}</span>
               </button>

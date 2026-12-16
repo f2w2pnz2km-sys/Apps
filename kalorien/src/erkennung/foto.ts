@@ -20,8 +20,11 @@
 // Browser zwischengespeichert.
 
 import { LEBENSMITTEL, type Lebensmittel } from './lebensmittel'
-import { BILD_DTYPE, HINTERGRUND, MODELL, ausInt8, normiere, schluesselFuer, textEintraege, textVektorenRechnen, zuInt8 } from './clipBasis'
-import { ausschnittFuer, regionenFinden } from './regionen'
+import { BILD_DTYPE, HINTERGRUND, MODELL, ausInt8, schluesselFuer, textEintraege, textVektorenRechnen, zuInt8 } from './clipBasis'
+import {
+  analyseVerfeinern, bildVektoren, erkennen, leuchtKarte,
+  type Abbruch, type Analyse, type FotoTreffer, type LeuchtKarte, type Modell, type ScanMeldung,
+} from './fotoKern'
 
 const EMB_KEY = `snapkcal-mclip-emb-v1-${MODELL}`
 const BEREIT_KEY = `snapkcal-foto-bereit-${MODELL}`
@@ -29,45 +32,14 @@ const ALT_BEREIT = 'snapkcal-clip-bereit' // altes CLIP-Modell
 const CACHE = 'transformers-cache' // derselbe Speicher, den die Bibliothek nutzt
 const HF = (datei: string) => `https://huggingface.co/${MODELL}/resolve/main/${datei}`
 
-// Feinabstimmung (an Testfotos ermittelt, siehe Kommentar oben)
-const TEMPERATUR = 50 // Skalierung der Ähnlichkeiten vor Softmax
-const TOP_K = 3 // pro Ausschnitt zählen die 3 besten Lebensmittel
-const SICHER = 0.35 // ab hier „erkannt“
-const MIN_ZEIGEN = 0.04 // darunter gar nicht zeigen
-const GLEICH = 0.93 // Text-Ähnlichkeit, ab der zwei Treffer als dasselbe gelten
-// Menge aus Essensfläche: g ≈ 473 × Fläche^0,507 (Nutrition5k, Kamera von oben)
-const FLAECHE_A = 472.6
-const FLAECHE_B = 0.507
-
-export interface FotoTreffer {
-  lm: Lebensmittel
-  /** Wahrscheinlichkeit 0..1 */
-  p: number
-  /** sicher erkannt → direkt vorschlagen */
-  sicher: boolean
-  /** geschätzte Menge in g bzw. ml */
-  gramm: number
-  /** Anzahl Stück (bei Stückware) */
-  stueck?: number
-  /** nur in einem Ausschnitt gefunden (z. B. Beilage am Rand) */
-  beilage?: boolean
-}
-
+export type { FotoTreffer } from './fotoKern'
 export type LadeStatus = (info: { phase: string; prozent?: number }) => void
 
 type Transformers = typeof import('@huggingface/transformers')
-type Bild = InstanceType<Transformers['RawImage']>
-interface Modell {
-  t: Transformers
-  processor: Awaited<ReturnType<Transformers['AutoProcessor']['from_pretrained']>>
-  vision: Awaited<ReturnType<Transformers['CLIPVisionModelWithProjection']['from_pretrained']>>
-  labels: Lebensmittel[]
-  textEmb: Float32Array[] // normiert: erst Lebensmittel, dann Hintergrund
-}
 
 let laden: Promise<Modell> | undefined
 let tModul: Promise<Transformers> | undefined
-const labelsMitFoto = () => LEBENSMITTEL.filter((l) => l.clip)
+export const labelsMitFoto = () => LEBENSMITTEL.filter((l) => l.clip)
 
 function bibliothek(): Promise<Transformers> {
   tModul ??= import('@huggingface/transformers').then((t) => {
@@ -279,6 +251,12 @@ export function modellHerunterladen(): Promise<void> {
       setze({ phase: 'test', text: 'Probelauf …' })
       const d = new Uint8ClampedArray(64 * 64 * 3).fill(200)
       await bildVektoren(m, [new m.t.RawImage(d, 64, 64, 3)])
+      // Gescannt wird im Web Worker – das Modell hier wieder freigeben (spart Speicher auf dem iPhone).
+      // Fällt der Worker aus, lädt der Rückfall es bei Bedarf aus dem Browser-Speicher neu.
+      if (typeof Worker !== 'undefined') {
+        laden = undefined
+        await (m.vision as unknown as { dispose?: () => Promise<unknown> }).dispose?.().catch(() => {})
+      }
       setze({ phase: 'bereit', text: undefined })
     } catch (e) {
       localStorage.removeItem(BEREIT_KEY)
@@ -314,138 +292,34 @@ export async function modellGroesse(): Promise<number> {
 }
 
 // ── Erkennung ─────────────────────────────────────────────────────────
+// Die eigentliche Rechnung steckt in fotoKern.ts. Hier: Hauptthread-Weg (Rückfall, wenn der
+// Web Worker auf einem Gerät nicht zuverlässig läuft).
 
-/** Bild-Vektoren für mehrere Ausschnitte (in kleinen Paketen, damit das Handy flüssig bleibt) */
-async function bildVektoren(m: Modell, bilder: Bild[], weiter?: (fertig: number) => void): Promise<Float32Array[]> {
-  const aus: Float32Array[] = []
-  for (let i = 0; i < bilder.length; i += 4) {
-    const teil = bilder.slice(i, i + 4)
-    const eingabe = await m.processor(teil)
-    const { image_embeds } = await m.vision(eingabe)
-    const d = image_embeds.data as Float32Array
-    const dim = image_embeds.dims[1] as number
-    teil.forEach((_, j) => aus.push(normiere(d.slice(j * dim, (j + 1) * dim))))
-    weiter?.(aus.length)
-    await new Promise((r) => setTimeout(r, 0))
-  }
-  return aus
-}
+let letzteAnalyse: Analyse | undefined
 
-/** Bild mit weißem Rand quadratisch machen: so sieht die KI das ganze Foto (nichts wird abgeschnitten) */
-function quadratisch(t: Transformers, bild: Bild): Bild {
-  const s = Math.max(bild.width, bild.height)
-  const ch = bild.channels
-  const d = new Uint8ClampedArray(s * s * ch).fill(255)
-  const ox = Math.floor((s - bild.width) / 2), oy = Math.floor((s - bild.height) / 2)
-  for (let y = 0; y < bild.height; y++) d.set(bild.data.subarray(y * bild.width * ch, (y + 1) * bild.width * ch), ((y + oy) * s + ox) * ch)
-  return new t.RawImage(d, s, s, ch as 3)
-}
-
-async function zuschneiden(bild: Bild, a: { x: number; y: number; b: number; h: number }): Promise<Bild | undefined> {
-  const x0 = Math.round(a.x * bild.width), y0 = Math.round(a.y * bild.height)
-  const x1 = Math.min(bild.width - 1, Math.round((a.x + a.b) * bild.width) - 1)
-  const y1 = Math.min(bild.height - 1, Math.round((a.y + a.h) * bild.height) - 1)
-  if (x1 - x0 < 12 || y1 - y0 < 12) return undefined
-  return bild.crop([x0, y0, x1, y1])
-}
-
-const dot = (a: Float32Array, b: Float32Array) => {
-  let s = 0
-  for (let k = 0; k < a.length; k++) s += a[k] * b[k]
-  return s
-}
-
-/** Wahrscheinlichkeiten eines Ausschnitts über Lebensmittel + Hintergrund (Softmax) */
-function wahrscheinlichkeiten(m: Modell, v: Float32Array): Float32Array {
-  const n = m.textEmb.length
-  const z = new Float32Array(n)
-  let max = -Infinity
-  for (let i = 0; i < n; i++) {
-    z[i] = TEMPERATUR * dot(v, m.textEmb[i])
-    if (z[i] > max) max = z[i]
-  }
-  let s = 0
-  for (let i = 0; i < n; i++) { z[i] = Math.exp(z[i] - max); s += z[i] }
-  for (let i = 0; i < n; i++) z[i] /= s
-  return z
-}
-
-/** Mengen schätzen: Essensfläche im Bild ↔ typische Portion (geometrisches Mittel) */
-function mengen(treffer: { lm: Lebensmittel; sicher: boolean }[], vordergrund: number): { gramm: number; stueck?: number }[] {
-  const essen = treffer.filter((t) => t.sicher && !t.lm.getraenk)
-  const typisch = essen.reduce((a, t) => a + t.lm.portion, 0)
-  const ausFlaeche = FLAECHE_A * Math.pow(Math.max(0.01, vordergrund), FLAECHE_B)
-  const faktor = typisch > 0 ? Math.min(2, Math.max(0.5, Math.sqrt(ausFlaeche / typisch))) : 1
-  return treffer.map((t) => {
-    if (t.lm.getraenk) return { gramm: t.lm.portion }
-    const g = t.lm.portion * faktor
-    if (t.lm.stueck && t.lm.stueck >= 20) {
-      const n = Math.max(1, Math.round(g / t.lm.stueck))
-      return { gramm: n * t.lm.stueck, stueck: n }
-    }
-    return { gramm: Math.max(5, Math.round(g / 5) * 5) }
-  })
-}
-
-/**
- * Foto erkennen. Ergebnis: sichere Treffer zuerst (mit geschätzter Menge),
- * danach weitere Möglichkeiten.
- */
-export async function fotoErkennen(foto: Blob, status?: LadeStatus, anzahl = 7): Promise<FotoTreffer[]> {
+/** Foto im Hauptthread erkennen (Rückfall). Ergebnis wie fotoErkennen. */
+export async function fotoErkennenHier(foto: Blob, status?: (s: ScanMeldung) => void, abbruch?: Abbruch): Promise<FotoTreffer[]> {
   const m = await modellLaden(status)
-  const { t } = m
-  status?.({ phase: 'Suche Sachen auf dem Foto' })
-  const bild = await t.RawImage.fromBlob(foto)
-  const { regionen, vordergrund } = regionenFinden(bild.data, bild.width, bild.height, bild.channels)
+  const { treffer, analyse } = await erkennen(m, foto, status, abbruch)
+  letzteAnalyse = analyse
+  return treffer
+}
 
-  // Ausschnitte: ganzes Bild, 4 Viertel, 3×3-Raster, gefundene Bereiche
-  const boxen: { x: number; y: number; b: number; h: number }[] = []
-  for (const [x, y] of [[0, 0], [0.4, 0], [0, 0.4], [0.4, 0.4]]) boxen.push({ x, y, b: 0.6, h: 0.6 })
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) boxen.push({ x: i * 0.275, y: j * 0.275, b: 0.45, h: 0.45 })
-  const anzahlRaster = boxen.length
-  for (const r of regionen) boxen.push(ausschnittFuer(r, bild.width / bild.height))
-  const bilder: Bild[] = [quadratisch(t, bild)]
-  const herkunft: ('ganz' | 'raster' | 'bereich')[] = ['ganz']
-  for (const [i, b] of boxen.entries()) {
-    const c = await zuschneiden(bild, b)
-    if (!c) continue
-    bilder.push(c)
-    herkunft.push(i < anzahlRaster ? 'raster' : 'bereich')
-  }
+/** Leuchten im Hauptthread: sofort aus den vorhandenen Ausschnitten, optional verfeinert */
+export async function leuchtenHier(idx: number[], fein: boolean, status?: (s: ScanMeldung) => void, abbruch?: Abbruch): Promise<LeuchtKarte[]> {
+  const a = letzteAnalyse
+  if (!a) return idx.map(() => null)
+  if (fein) await analyseVerfeinern(await modellLaden(), a, status, abbruch)
+  return idx.map((i) => leuchtKarte(a, i))
+}
 
-  status?.({ phase: 'Erkenne', prozent: 0 })
-  const vektoren = await bildVektoren(m, bilder, (f) => status?.({ phase: 'Erkenne', prozent: Math.round((f / bilder.length) * 100) }))
+/** Alte Schnittstelle: Foto erkennen (Hauptthread) */
+export async function fotoErkennen(foto: Blob, status?: LadeStatus): Promise<FotoTreffer[]> {
+  return fotoErkennenHier(foto, status)
+}
 
-  // Punkte je Lebensmittel: bester Ausschnitt zählt (Top 3 je Ausschnitt)
-  const n = m.labels.length
-  const punkte = new Float32Array(n)
-  const imGanzen = new Float32Array(n)
-  vektoren.forEach((v, c) => {
-    const p = wahrscheinlichkeiten(m, v)
-    const top: number[] = []
-    for (let i = 0; i < n; i++) {
-      if (top.length < TOP_K) { top.push(i); top.sort((a, b) => p[b] - p[a]); continue }
-      if (p[i] > p[top[TOP_K - 1]]) { top[TOP_K - 1] = i; top.sort((a, b) => p[b] - p[a]) }
-    }
-    for (const i of top) if (p[i] > punkte[i]) punkte[i] = p[i]
-    if (herkunft[c] === 'ganz') for (let i = 0; i < n; i++) imGanzen[i] = p[i]
-  })
-
-  // Rangliste, fast Gleiches zusammenlegen
-  const reihenfolge = Array.from({ length: n }, (_, i) => i).sort((a, b) => punkte[b] - punkte[a])
-  const gewaehlt: number[] = []
-  for (const i of reihenfolge) {
-    if (punkte[i] < MIN_ZEIGEN && gewaehlt.length) break
-    if (gewaehlt.some((k) => dot(m.textEmb[i], m.textEmb[k]) > GLEICH)) continue
-    gewaehlt.push(i)
-    if (gewaehlt.length >= anzahl) break
-  }
-  const liste = gewaehlt.map((i, r) => ({
-    lm: m.labels[i],
-    p: punkte[i],
-    sicher: punkte[i] >= SICHER || (r === 0 && punkte[i] >= 0.15),
-    beilage: imGanzen[i] < 0.05 && punkte[i] >= 0.2,
-  }))
-  const mg = mengen(liste, vordergrund)
-  return liste.map((x, i) => ({ ...x, ...mg[i] }))
+/** Text-Vektoren für den Worker (aus dem lokalen Speicher, sonst vorberechnet/neu) */
+export async function textVektorenFuerWorker(status?: LadeStatus): Promise<Float32Array[]> {
+  const t = await bibliothek()
+  return textVektoren(t, labelsMitFoto(), status)
 }

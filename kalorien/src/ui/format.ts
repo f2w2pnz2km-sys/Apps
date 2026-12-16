@@ -27,10 +27,10 @@ export function tagUnterzeile(tag: string): string {
   return zuDatum(tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-/** Montag der Woche, in der `tag` liegt */
-export function wochenStart(tag: string): string {
+/** Erster Tag der Woche (Montag oder Sonntag), in der `tag` liegt */
+export function wochenStart(tag: string, start: 'mo' | 'so' = 'mo'): string {
   const d = zuDatum(tag)
-  const wt = (d.getDay() + 6) % 7 // Mo = 0
+  const wt = start === 'so' ? d.getDay() : (d.getDay() + 6) % 7 // erster Tag = 0
   d.setDate(d.getDate() - wt)
   return datumKey(d)
 }

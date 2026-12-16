@@ -1,7 +1,10 @@
-import type { Einstellungen, MahlzeitTyp, Sicherheit } from './db'
+// Optional: eigene API (Cloudflare Worker, siehe kalorien-proxy). Gilt nur für „Claude fragen mit Bild“.
+import type { Einstellungen, Sicherheit } from './db'
 import { zuBase64 } from './bild'
-import { mikroAusClaude, type Mikro } from './mikro'
+import { ergebnisAusObjekt, type ClaudeErgebnis } from './claudeApp'
+import type { Mikro } from './mikro'
 
+/** Altes Format (eine Mahlzeit mit Summen) – bleibt lesbar */
 export interface Schaetzung {
   name: string
   portion: string
@@ -19,14 +22,15 @@ export interface Schaetzung {
 
 export async function schaetzen(
   e: Einstellungen,
-  eingabe: { foto?: Blob; text: string; typ: MahlzeitTyp; ml?: number },
-): Promise<{ schaetzung: Schaetzung; roh: string }> {
-  if (!e.proxy_url) throw new Error('Kein KI-Proxy eingerichtet (Einstellungen).')
+  eingabe: { fotos: Blob[]; text: string },
+): Promise<{ ergebnis: ClaudeErgebnis; roh: string }> {
+  if (!e.proxy_url) throw new Error('Keine eigene API eingerichtet (Mehr → Claude).')
+  const bilder = await Promise.all(eingabe.fotos.slice(0, 4).map(zuBase64))
   const body = {
     text: eingabe.text,
-    typ: eingabe.typ,
-    ml: eingabe.ml ?? null,
-    bild: eingabe.foto ? await zuBase64(eingabe.foto) : null,
+    hinweise: e.claude_hinweise || '',
+    bilder,
+    bild: bilder[0] ?? null, // ältere Proxy-Version
   }
   const r = await fetch(e.proxy_url, {
     method: 'POST',
@@ -43,6 +47,7 @@ export async function schaetzen(
     }
     throw new Error(`KI-Fehler (${r.status}): ${msg}`)
   }
-  const s = JSON.parse(roh) as Schaetzung & { mikro?: unknown }
-  return { schaetzung: { ...s, mikro: mikroAusClaude(s.mikro) }, roh }
+  const ergebnis = ergebnisAusObjekt(JSON.parse(roh), roh)
+  if (!ergebnis) throw new Error('Antwort der API nicht lesbar')
+  return { ergebnis, roh }
 }

@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
 import { komponenteAus, zubereiten, ZUBEREITUNG_ARTEN, type Komponente } from '../erkennung/text'
-import { naehrwerte, portionsAuswahl } from '../erkennung/suche'
+import { naehrwerte, portionsAuswahl, weitereEinheiten } from '../erkennung/suche'
 import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
-import { useRunterwischen } from '../ui/runterwischen'
+import Blatt from '../ui/Blatt'
 
 const ZUB = [
   ['paniert', ZUBEREITUNG_ARTEN.PANIERT],
@@ -16,7 +15,7 @@ const ZUB = [
 ] as const
 
 /** Bottom-Sheet: Portion/Menge wählen, optional Zubereitung, Live-Nährwerte */
-export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
+export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf, direkt }: {
   lm: Lebensmittel
   start?: number
   zu: () => void
@@ -24,8 +23,11 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
   ersetzen?: boolean
   /** Beschriftung des Knopfs (Standard: Hinzufügen) */
   knopf?: string
+  /** sofort als Eintrag speichern (ohne Korb) */
+  direkt?: (k: Komponente) => void
 }) {
   const portionen = useMemo(() => portionsAuswahl(lm), [lm])
+  const einheiten = useMemo(() => weitereEinheiten(lm).filter((x) => !portionen.some((p) => p.g === x.g && p.name.split(' ')[0] === x.name.split(' ')[0])), [lm, portionen])
   const [basis, setBasis] = useState(start ?? lm.portion) // g/ml einer gewählten Einheit
   const [anzahl, setAnzahl] = useState(1)
   const [gramm, setGramm] = useState(start ?? lm.portion)
@@ -39,12 +41,8 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
   const einheitWaehlen = (g: number) => { setBasis(g); setGramm(Math.round(g * anzahl)) }
   const anzahlSetzen = (a: number) => { setAnzahl(a); if (a > 0) setGramm(Math.round(basis * a)) }
 
-  const wischRef = useRunterwischen(zu)
-
-  return createPortal(
-    <div className="blatt-hg" onClick={zu}>
-      <div ref={wischRef} className="blatt" role="dialog" aria-label={`Menge für ${lm.name}`} onClick={(ev) => ev.stopPropagation()}>
-        <div className="blatt-griff" />
+  return (
+    <Blatt zu={zu} label={`Menge für ${lm.name}`}>
         <div className="karte-kopf">
           <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0 }}>{lmZ.name}</h2>
@@ -53,9 +51,15 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
           <button className="geist rund" aria-label="Schließen" onClick={zu}><Icon name="x" /></button>
         </div>
 
+        {start !== undefined && start !== lm.portion && <div className="klein">Vorbelegt: deine letzte Menge ({fmt(start)} {e})</div>}
         <div className="chips">
           {portionen.map((p) => (
             <button key={p.name} className={p.g === basis ? 'chip aktiv' : 'chip'} onClick={() => einheitWaehlen(p.g)}>{p.name}</button>
+          ))}
+        </div>
+        <div className="chips einheiten-zeile" data-kein-wischen>
+          {einheiten.map((p) => (
+            <button key={p.name} className={p.g === basis ? 'chip aktiv klein-chip' : 'chip klein-chip'} onClick={() => einheitWaehlen(p.g)}>{p.name}</button>
           ))}
         </div>
 
@@ -87,11 +91,16 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
           <span>{fmt(n.kcal)} kcal</span>
           <span className="klein">E {fmt(n.eiweiss_g)} g · KH {fmt(n.kohlenhydrate_g)} g · F {fmt(n.fett_g)} g</span>
         </div>
-        <button className="gross" disabled={gramm <= 0} onClick={() => hinzu(komponenteAus(lmZ, gramm))}>
-          {knopf ?? (ersetzen ? 'Übernehmen' : 'Hinzufügen')}
-        </button>
-      </div>
-    </div>,
-    document.body,
+        {direkt ? (
+          <div className="korb-knoepfe">
+            <button className="sekundaer" disabled={gramm <= 0} onClick={() => hinzu(komponenteAus(lmZ, gramm))}>In den Korb</button>
+            <button className="gross" disabled={gramm <= 0} onClick={() => direkt(komponenteAus(lmZ, gramm))}>Eintragen</button>
+          </div>
+        ) : (
+          <button className="gross" disabled={gramm <= 0} onClick={() => hinzu(komponenteAus(lmZ, gramm))}>
+            {knopf ?? (ersetzen ? 'Übernehmen' : 'Hinzufügen')}
+          </button>
+        )}
+    </Blatt>
   )
 }

@@ -19,7 +19,10 @@ export interface Eintrag {
   typ: MahlzeitTyp
   name: string
   beschreibung: string
+  /** erstes Foto (ältere Einträge haben nur dieses) */
   fotoId?: number
+  /** bis zu 4 Fotos (Teller, Packung, Nährwerttabelle …), seit DB-Version 5 */
+  fotoIds?: number[]
   gramm?: number
   ml?: number
   kcal: number
@@ -118,7 +121,42 @@ export interface Einstellungen {
   // Optional: eigene API
   proxy_url: string
   proxy_token: string
+  // ── seit Version 5 ──
+  akzent: Akzent
+  schrift: 'normal' | 'gross' | 'sehr-gross'
+  animationen: boolean
+  startseite: 'heute' | 'erfassen' | 'statistik'
+  /** Reihenfolge + Sichtbarkeit der Karten auf „Heute“ */
+  heute_karten: { id: HeuteKarte; an: boolean }[]
+  wochenstart: 'mo' | 'so'
+  // Erfassen & Scan
+  auto_scan: boolean
+  leuchten: boolean
+  fotos_speichern: boolean
+  foto_qualitaet: 'klein' | 'mittel' | 'hoch'
+  /** Übliche Uhrzeiten (HH:MM): bestimmen den vorgeschlagenen Mahlzeit-Typ und die Uhrzeit beim Nachtragen */
+  uhrzeiten: Record<Exclude<MahlzeitTyp, 'Getränk'>, string>
+  // Claude
+  claude_hinweise: string
+  // Trinken
+  glaeser: { name: string; ml: number }[]
+  // Alltag
+  vorschlaege_heute: boolean
+  serie_zeigen: boolean
+  /** ms – wann zuletzt eine Sicherung erstellt wurde */
+  letzte_sicherung: number
+  einfuehrung_fertig: boolean
 }
+
+export type Akzent = 'aurora' | 'lila' | 'tuerkis' | 'pink' | 'gruen' | 'orange'
+export type HeuteKarte = 'bilanz' | 'vorschlaege' | 'wasser' | 'mahlzeiten' | 'alkohol'
+export const HEUTE_KARTEN: { id: HeuteKarte; name: string }[] = [
+  { id: 'bilanz', name: 'Kalorien & Makros' },
+  { id: 'vorschlaege', name: 'Vorschläge' },
+  { id: 'mahlzeiten', name: 'Mahlzeiten' },
+  { id: 'wasser', name: 'Wasser' },
+  { id: 'alkohol', name: 'Alkohol & Koffein' },
+]
 
 export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   id: 'main',
@@ -139,11 +177,81 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   design: 'system',
   proxy_url: '',
   proxy_token: '',
+  akzent: 'aurora',
+  schrift: 'normal',
+  animationen: true,
+  startseite: 'heute',
+  heute_karten: HEUTE_KARTEN.map((k) => ({ id: k.id, an: true })),
+  wochenstart: 'mo',
+  auto_scan: true,
+  leuchten: true,
+  fotos_speichern: true,
+  foto_qualitaet: 'mittel',
+  uhrzeiten: { Frühstück: '08:00', Mittag: '12:30', Snack: '16:00', Abend: '19:00' },
+  claude_hinweise: '',
+  glaeser: [
+    { name: 'Glas', ml: 250 },
+    { name: 'Flasche', ml: 500 },
+    { name: 'Große Flasche', ml: 1000 },
+  ],
+  vorschlaege_heute: true,
+  serie_zeigen: true,
+  letzte_sicherung: 0,
+  einfuehrung_fertig: false,
 }
+
+/** Gruppen für „Auf Standard zurücksetzen“ in den Einstellungen */
+export const EINSTELLUNGS_GRUPPEN = {
+  darstellung: ['design', 'akzent', 'schrift', 'animationen', 'startseite', 'heute_karten', 'wochenstart', 'vorschlaege_heute', 'serie_zeigen'],
+  erfassen: ['auto_scan', 'leuchten', 'fotos_speichern', 'foto_qualitaet', 'uhrzeiten'],
+  claude: ['claude_hinweise'],
+  trinken: ['glaeser'],
+} as const satisfies Record<string, (keyof Einstellungen)[]>
 
 export interface Gewicht {
   datum: string // YYYY-MM-DD
   kg: number
+}
+
+/** Angaben zu einem Tag (Verlauf): vollständig eingetragen? Notiz? */
+export interface TagInfo {
+  datum: string
+  vollstaendig?: boolean
+  notiz?: string
+}
+
+/** Ganze Mahlzeit als Vorlage („Mein Frühstück“) */
+export interface Vorlage {
+  id?: number
+  name: string
+  typ: MahlzeitTyp
+  teile: VorlagenTeil[]
+  erstellt: number
+  zuletzt?: number
+  anzahl?: number
+}
+export type VorlagenTeil = Omit<Eintrag, 'id' | 'zeitpunkt' | 'datum' | 'fotoId' | 'fotoIds' | 'typ'>
+
+/** Per Barcode gefundenes Produkt, lokal gemerkt (geht auch offline) */
+export interface Produkt {
+  code: string
+  lm: Lebensmittel
+  zuletzt: number
+}
+
+/** Angefangene Mahlzeit – überlebt Neustart, App-Wechsel und Updates */
+export interface Entwurf {
+  id: 'aktuell'
+  tag: string
+  typ: MahlzeitTyp
+  typGewaehlt: boolean
+  text: string
+  korb: { k: Komponente; quelle: Quelle }[]
+  fotos: Blob[]
+  /** Weg zu Claude läuft: Antwort einfügen ganz oben zeigen */
+  claude?: 'mit-bild' | 'ohne-infos'
+  /** zuletzt geändert (ms) */
+  zeit: number
 }
 
 export const db = new Dexie('snapkcal') as Dexie & {
@@ -154,6 +262,10 @@ export const db = new Dexie('snapkcal') as Dexie & {
   favoriten: EntityTable<Favorit, 'id'>
   gewicht: EntityTable<Gewicht, 'datum'>
   eigene: EntityTable<Eigenes, 'id'>
+  tage: EntityTable<TagInfo, 'datum'>
+  vorlagen: EntityTable<Vorlage, 'id'>
+  produkte: EntityTable<Produkt, 'code'>
+  entwurf: EntityTable<Entwurf, 'id'>
 }
 
 db.version(1).stores({
@@ -171,6 +283,27 @@ db.version(3).stores({
 db.version(4).stores({
   eigene: '++id, &schluessel, name',
 })
+// Version 5: mehrere Fotos pro Eintrag, Tagesinfos, Vorlagen, gemerkte Barcodes, Entwurf.
+// Bestehende Daten bleiben: fotoId wird zusätzlich als fotoIds übernommen, neue Einstellungen bekommen Standardwerte.
+db.version(5).stores({
+  tage: 'datum',
+  vorlagen: '++id, name, typ',
+  produkte: 'code, zuletzt',
+  entwurf: 'id',
+}).upgrade(async (tx) => {
+  await tx.table('eintraege').toCollection().modify((e: Eintrag) => {
+    if (e.fotoId && !e.fotoIds) e.fotoIds = [e.fotoId]
+  })
+  await tx.table('einstellungen').toCollection().modify((e: Einstellungen) => {
+    for (const [k, v] of Object.entries(STANDARD_EINSTELLUNGEN)) {
+      if ((e as unknown as Record<string, unknown>)[k] === undefined) (e as unknown as Record<string, unknown>)[k] = v
+    }
+  })
+})
+
+/** Alle Fotos eines Eintrags (alte Einträge: nur fotoId) */
+export const fotoIdsVon = (e: Pick<Eintrag, 'fotoId' | 'fotoIds'>): number[] =>
+  e.fotoIds?.length ? e.fotoIds : e.fotoId ? [e.fotoId] : []
 
 export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
   const schluessel = norm(e.name)
@@ -189,13 +322,23 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
 
 export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
   const k = 100 / (f.menge || 100)
-  return {
+  const lm: Lebensmittel = {
     id: `fav:${f.id}`, name: f.name, syn: [], clip: '',
     kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
     portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
-    // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank
-    mikro: mikroLeer(f.mikro) ? mikro100NachName(f.name) : mikroSkalieren(f.mikro, k),
   }
+  if (!mikroLeer(f.mikro)) lm.mikro = mikroSkalieren(f.mikro, k)
+  else {
+    // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank.
+    // Erst beim Zugriff nachschlagen: die Suche kostet Zeit, und Listen brauchen die Mikros nicht.
+    let wert: Lebensmittel['mikro'] | null = null
+    Object.defineProperty(lm, 'mikro', {
+      enumerable: true, configurable: true,
+      get: () => (wert === null ? (wert = mikro100NachName(f.name)) : wert),
+      set: (v) => { wert = v },
+    })
+  }
+  return lm
 }
 
 export function datumKey(d: Date | number = new Date()): string {
@@ -271,16 +414,46 @@ export async function getraenkEintragen(k: Komponente, opt: { datum?: string; wa
   return opt.wasser ? 'wasser' : 'eintrag'
 }
 
-export async function eintragLoeschen(id: number) {
+/** Einträge löschen. Gibt eine Funktion zurück, die alles (inkl. Fotos) wiederherstellt („Rückgängig“). */
+export async function eintraegeLoeschen(ids: number[]): Promise<() => Promise<void>> {
+  const gesichert: { e: Eintrag; fotos: Foto[] }[] = []
   await db.transaction('rw', db.eintraege, db.fotos, async () => {
-    const e = await db.eintraege.get(id)
-    if (e?.fotoId) await db.fotos.delete(e.fotoId)
-    await db.eintraege.delete(id)
+    for (const id of ids) {
+      const e = await db.eintraege.get(id)
+      if (!e) continue
+      const fIds = fotoIdsVon(e)
+      const fotos = (await db.fotos.bulkGet(fIds)).filter((f): f is Foto => !!f)
+      gesichert.push({ e, fotos })
+      if (fIds.length) await db.fotos.bulkDelete(fIds)
+      await db.eintraege.delete(id)
+    }
   })
+  return async () => {
+    await db.transaction('rw', db.eintraege, db.fotos, async () => {
+      for (const g of gesichert) {
+        await db.fotos.bulkPut(g.fotos)
+        await db.eintraege.put(g.e)
+      }
+    })
+  }
+}
+
+export async function eintragLoeschen(id: number) {
+  return eintraegeLoeschen([id])
 }
 
 export async function allesLoeschen() {
-  await Promise.all([db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear(), db.eigene.clear()])
+  await Promise.all([
+    db.eintraege.clear(), db.fotos.clear(), db.wasser.clear(), db.favoriten.clear(), db.gewicht.clear(), db.eigene.clear(),
+    db.tage.clear(), db.vorlagen.clear(), db.produkte.clear(), db.entwurf.clear(),
+  ])
+}
+
+/** Einstellungen ändern (nur die übergebenen Felder; speichert sofort) */
+export async function einstellungenSetzen(teil: Partial<Einstellungen>) {
+  await db.transaction('rw', db.einstellungen, async () => {
+    await db.einstellungen.put({ ...(await ladeEinstellungen()), ...teil, id: 'main' })
+  })
 }
 
 export function summe(eintraege: Eintrag[]) {
@@ -304,7 +477,7 @@ export async function eintraegeKopieren(liste: Eintrag[], zielTag: string) {
     const [y, m, d] = zielTag.split('-').map(Number)
     const zp = zielTag === heute ? Date.now() : new Date(y, m - 1, d, alt.getHours(), alt.getMinutes()).getTime()
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, fotoId, ...rest } = e
+    const { id, fotoId, fotoIds, ...rest } = e
     return { ...rest, zeitpunkt: zp, datum: zielTag }
   })
   await db.eintraege.bulkAdd(neu)

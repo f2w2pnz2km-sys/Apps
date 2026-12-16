@@ -11,50 +11,63 @@ interface Env {
 
 interface Anfrage {
   text?: string
-  typ?: string
-  ml?: number | null
-  bild?: string | null // base64 JPEG ohne data:-Präfix
+  /** Dauer-Hinweise aus den Einstellungen („Ich brate meistens mit Öl“) */
+  hinweise?: string
+  /** bis zu 4 Fotos (Teller, Packung, Nährwerttabelle), base64 JPEG ohne data:-Präfix */
+  bilder?: string[]
+  /** ältere App-Version: ein Foto */
+  bild?: string | null
 }
 
-const SYSTEM = `Du schätzt Kalorien und Nährwerte von Essen und Getränken für ein privates Ernährungstagebuch.
-Du bekommst ein Foto und/oder eine kurze deutsche Beschreibung, dazu den Mahlzeit-Typ.
-- Schätze realistisch für die sichtbare bzw. beschriebene Portion. Angaben im Text (Größe, Menge, "mit Sahne", "0,5 l") haben Vorrang vor dem Foto.
-- Denk an versteckte Fette: Öl, Butter, Saucen, Dressing.
-- "sicherheit": "hoch" bei klarer Portion und bekanntem Gericht, "niedrig" wenn Menge oder Inhalt kaum erkennbar sind.
-- Bei "niedrig" stelle in "rueckfrage" eine kurze Frage, die die Schätzung am meisten verbessern würde (z. B. nach der Menge); sonst null.
-- "bestandteile": die Hauptkomponenten, kurz und auf Deutsch.
-- Bei Getränken "ml" setzen (vorgegebene Menge übernehmen, falls angegeben), "gramm" null. Bei Essen "gramm" schätzen, "ml" null.
-- Ist auf dem Foto kein Essen oder Getränk zu erkennen und gibt es keinen Text, gib kcal 0, sicherheit "niedrig" und eine passende rueckfrage zurück.
-- "mikro": geschätzte Mikronährstoffe für die ganze Portion; die Einheit steht im Feldnamen (_ug = Mikrogramm, Vitamin A als Retinol-Äquivalent). Zucker = enthaltener Zucker gesamt. Ist ein Wert nicht sinnvoll schätzbar, null.
-Alle Zahlen sind Schätzwerte; kcal als ganze Zahl, Makros in Gramm mit höchstens einer Nachkommastelle.`
+const SYSTEM = `Du schätzt Nährwerte für ein privates Ernährungstagebuch.
+Du bekommst bis zu 4 Fotos (Teller, Packung, Nährwerttabelle) und/oder eine kurze deutsche Beschreibung.
+- Nutze Bilder und Text zusammen. Angaben im Text (Größe, Menge, "mit Sahne", "0,5 l") gehen vor dem, was im Bild zu sehen ist.
+- Eine Nährwerttabelle im Bild geht vor Schätzung.
+- Rechne versteckte Fette wie Öl, Butter und Sauce mit.
+- "name": kurzer Name der Mahlzeit. "lebensmittel": jedes Lebensmittel einzeln mit Menge ("einheit" "g", bei Getränken "ml"); kcal, Makros und "mikro" gelten für genau diese Menge.
+- Schätze fehlende Mengen realistisch. "sicherheit": "hoch" bei klarer Portion, "niedrig" wenn Menge oder Inhalt kaum erkennbar sind.
+- Fragen nur ins Feld "rueckfrage" (eine kurze Frage, die die Schätzung am meisten verbessert), sonst null.
+- "mikro": Einheit steht im Feldnamen (_ug = Mikrogramm, Vitamin A als Retinol-Äquivalent). Unbekannt = null.
+- Ist kein Essen zu erkennen und gibt es keinen Text, gib eine leere Liste und eine passende rueckfrage zurück.
+Die Summen rechnet die App selbst. kcal als ganze Zahl, Makros in Gramm mit höchstens einer Nachkommastelle.`
 
 const MIKRO_FELDER = [
   'ballaststoffe_g', 'zucker_g', 'salz_g', 'kalium_mg', 'calcium_mg', 'magnesium_mg', 'eisen_mg', 'zink_mg', 'jod_ug',
   'vitamin_a_ug', 'vitamin_d_ug', 'vitamin_e_mg', 'vitamin_c_mg', 'vitamin_b1_mg', 'vitamin_b2_mg', 'vitamin_b6_mg', 'folat_ug', 'vitamin_b12_ug',
 ] as const
 
+// Gleiches Format wie die Claude-App-Wege (kalorien/src/claudeApp.ts → ANTWORT_FORMAT)
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'portion', 'gramm', 'ml', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'sicherheit', 'bestandteile', 'rueckfrage', 'mikro'],
+  required: ['name', 'lebensmittel', 'sicherheit', 'rueckfrage'],
   properties: {
     name: { type: 'string' },
-    portion: { type: 'string' },
-    gramm: { type: ['number', 'null'] },
-    ml: { type: ['number', 'null'] },
-    kcal: { type: 'number' },
-    eiweiss_g: { type: 'number' },
-    kohlenhydrate_g: { type: 'number' },
-    fett_g: { type: 'number' },
-    sicherheit: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'] },
-    bestandteile: { type: 'array', items: { type: 'string' } },
-    rueckfrage: { type: ['string', 'null'] },
-    mikro: {
-      type: 'object',
-      additionalProperties: false,
-      required: [...MIKRO_FELDER],
-      properties: Object.fromEntries(MIKRO_FELDER.map((k) => [k, { type: ['number', 'null'] }])),
+    lebensmittel: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'menge', 'einheit', 'kcal', 'eiweiss_g', 'kohlenhydrate_g', 'fett_g', 'mikro'],
+        properties: {
+          name: { type: 'string' },
+          menge: { type: 'number' },
+          einheit: { type: 'string', enum: ['g', 'ml'] },
+          kcal: { type: 'number' },
+          eiweiss_g: { type: 'number' },
+          kohlenhydrate_g: { type: 'number' },
+          fett_g: { type: 'number' },
+          mikro: {
+            type: 'object',
+            additionalProperties: false,
+            required: [...MIKRO_FELDER],
+            properties: Object.fromEntries(MIKRO_FELDER.map((k) => [k, { type: ['number', 'null'] }])),
+          },
+        },
+      },
     },
+    sicherheit: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'] },
+    rueckfrage: { type: ['string', 'null'] },
   },
 } as const
 
@@ -96,18 +109,19 @@ export default {
       return json({ fehler: 'Ungültiges JSON' }, 400, h)
     }
     const text = (a.text ?? '').slice(0, 500)
-    if (!a.bild && !text.trim()) return json({ fehler: 'Foto oder Text nötig' }, 400, h)
-    if (a.bild && a.bild.length > 4_000_000) return json({ fehler: 'Bild zu groß' }, 413, h)
+    const hinweise = (a.hinweise ?? '').slice(0, 1000)
+    const bilder = (a.bilder?.length ? a.bilder : a.bild ? [a.bild] : []).slice(0, 4)
+    if (!bilder.length && !text.trim()) return json({ fehler: 'Foto oder Text nötig' }, 400, h)
+    if (bilder.some((b) => b.length > 4_000_000)) return json({ fehler: 'Bild zu groß' }, 413, h)
     if (!(await limitPruefen(env))) return json({ fehler: 'Tageslimit erreicht' }, 429, h)
 
     const inhalt: Anthropic.Beta.BetaContentBlockParam[] = []
-    if (a.bild) inhalt.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: a.bild } })
+    for (const b of bilder) inhalt.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b } })
     inhalt.push({
       type: 'text',
       text: [
-        `Mahlzeit-Typ: ${a.typ ?? 'unbekannt'}`,
-        a.ml ? `Menge laut Nutzer: ${a.ml} ml` : '',
-        text ? `Beschreibung: ${text}` : 'Keine Beschreibung, nur Foto.',
+        hinweise.trim() ? `Das gilt bei mir immer:\n${hinweise.trim()}` : '',
+        text ? `Mein Essen: ${text}` : 'Keine Beschreibung, nur Fotos.',
       ].filter(Boolean).join('\n'),
     })
 

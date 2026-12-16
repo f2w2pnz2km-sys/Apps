@@ -99,3 +99,13 @@ export function portionsAuswahl(lm: Lebensmittel): { name: string; g: number }[]
   if (!lm.getraenk || !liste.some((x) => x.g === 100)) liste.push({ name: `100 ${e}`, g: 100 })
   return liste
 }
+
+/** Haushalts-Einheiten für jedes Lebensmittel: Scheibe, Handvoll, EL, TL, Glas, Teller (Richtwerte) */
+export function weitereEinheiten(lm: Lebensmittel): { name: string; g: number }[] {
+  const e = lm.getraenk ? 'ml' : 'g'
+  const scheibe = lm.portionen?.find((p) => /scheibe/i.test(p.name))?.g ?? (lm.stueck && lm.stueck <= 60 ? lm.stueck : 30)
+  const liste = lm.getraenk
+    ? [{ name: 'EL', g: 15 }, { name: 'TL', g: 5 }, { name: 'Glas', g: 200 }, { name: 'Tasse', g: 150 }]
+    : [{ name: 'Scheibe', g: scheibe }, { name: 'Handvoll', g: 30 }, { name: 'EL', g: 15 }, { name: 'TL', g: 5 }, { name: 'Glas', g: 200 }, { name: 'Teller', g: 300 }]
+  return liste.map((x) => ({ name: `${x.name} (${x.g} ${e})`, g: x.g }))
+}

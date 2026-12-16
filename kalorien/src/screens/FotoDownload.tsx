@@ -29,7 +29,7 @@ export default function FotoDownload() {
       </p>
 
       {s.phase === 'aus' && (
-        <button className="voll" onClick={starten}><Icon name="download" size={18} /> {altesModellDa() ? `Neue Version laden (ca. ${DOWNLOAD_MB} MB)` : `Jetzt herunterladen (ca. ${DOWNLOAD_MB} MB)`}</button>
+        <button className="voll" onClick={starten}><Icon name="download" size={22} /> {altesModellDa() ? `Neue Version laden (ca. ${DOWNLOAD_MB} MB)` : `Jetzt herunterladen (ca. ${DOWNLOAD_MB} MB)`}</button>
       )}
 
       {laeuft && (
@@ -51,7 +51,7 @@ export default function FotoDownload() {
       {s.phase === 'fehler' && (
         <>
           <p className="fehler">Hat nicht geklappt: {s.text}</p>
-          <button className="voll" onClick={starten}><Icon name="download" size={18} /> Nochmal versuchen</button>
+          <button className="voll" onClick={starten}><Icon name="download" size={22} /> Nochmal versuchen</button>
           <p className="klein">Bereits geladene Teile bleiben gespeichert – es geht dort weiter.</p>
         </>
       )}

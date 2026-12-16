@@ -1,22 +1,30 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  db, datumKey, eintraegeKopieren, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, ladeEinstellungen, MAHLZEIT_TYPEN,
+  db, datumKey, eintragLoeschen, favoritAlsLebensmittel, favoritMerken, fotoIdsVon, ladeEinstellungen, MAHLZEIT_TYPEN,
   type Eintrag, type MahlzeitTyp, type Quelle, type Sicherheit,
 } from '../db'
 import { baueIndex, mitMenge, summieren, textErkennen, type Komponente } from '../erkennung/text'
-import { entwurfLoeschen } from '../claudeApp'
-import FotoBild, { useBlobUrl } from './FotoBild'
+import { claudeOeffnen, kopieren, vorlageNochmal } from '../claudeApp'
+import { entwurfLoeschen } from '../entwurf'
+import { eintragNeu, mengenSumme } from '../speichern'
+import { eintraegeAufTag } from '../vorlagen'
+import { verkleinern } from '../bild'
+import FotoBild from './FotoBild'
+import { useBlobUrl } from '../ui/blobUrl'
 import Icon from '../ui/Icon'
-import { toast } from '../ui/toast'
+import { fehlerText, toast, toastRueckgaengig } from '../ui/toast'
+import { frage } from '../ui/dialoge'
+import Blatt from '../ui/Blatt'
 import { mikroSkalieren, NAEHRSTOFFE, type Mikro } from '../mikro'
 import { eintragMikro } from '../mikroTag'
 import MikroListe from '../ui/MikroListe'
-import { mikroZahl } from '../ui/format'
-import { zahlLesen } from '../ui/ZahlFeld'
+import { fmt, mikroZahl } from '../ui/format'
+import ZahlFeld from '../ui/ZahlFeld'
+import { zahlLesen } from '../ui/zahl'
 
 export interface Entwurf {
-  foto?: Blob
+  fotos?: Blob[]
   typ: MahlzeitTyp
   name: string
   beschreibung: string
@@ -34,16 +42,19 @@ export interface Entwurf {
   rueckfrage?: string
   ki_roh?: string
   zeitpunkt?: number
-  /** Mikronährstoffe absolut (nur ohne Bestandteile, z. B. von Claude) */
+  /** Mikronährstoffe absolut (nur ohne Bestandteile, z. B. altes Claude-Format) */
   mikro?: Mikro
+  /** von Claude gelesener Codeblock (für „Nochmal fragen“) */
+  claudeJson?: string
 }
 
 const FAKTOREN = [0.5, 1, 1.5, 2]
 const r1 = (n: number) => Math.round(n * 10) / 10
 const QUELLE_TEXT: Record<Quelle, string> = {
-  Erkennung: 'Automatisch erkannt', Claude: 'Geschätzt von Claude', KI: 'KI-Schätzung',
+  Erkennung: 'Automatisch erkannt', Claude: 'Geschätzt von Claude', KI: 'KI-Schätzung (eigene API)',
   Favorit: 'Aus deinen Lebensmitteln', Barcode: 'Barcode (Open Food Facts)', manuell: 'Manuell',
 }
+const SICHERHEIT_TEXT: Record<Sicherheit, string> = { hoch: 'sicher', mittel: 'wahrscheinlich', niedrig: 'unsicher' }
 
 function zuLokalInput(ms: number) {
   const d = new Date(ms)
@@ -51,28 +62,67 @@ function zuLokalInput(ms: number) {
   return d.toISOString().slice(0, 16)
 }
 
-function mengenSumme(k: Komponente[]) {
-  const aktiv = k.filter((x) => !x.enthalten && x.menge > 0)
-  const g = aktiv.filter((x) => x.einheit === 'g').reduce((a, x) => a + x.menge, 0)
-  const ml = aktiv.filter((x) => x.einheit === 'ml').reduce((a, x) => a + x.menge, 0)
-  return { gramm: g || undefined, ml: ml || undefined }
+function Daumen({ blob, weg }: { blob: Blob; weg: () => void }) {
+  const url = useBlobUrl(blob)
+  return (
+    <span className="foto-daumen">
+      <span className="foto-daumen-bild">{url && <img src={url} alt="" />}</span>
+      <button className="foto-daumen-weg" aria-label="Foto entfernen" onClick={weg}><Icon name="x" size={14} /></button>
+    </span>
+  )
+}
+
+/** Werte eines Bestandteils selbst ändern (für genau diese Menge) */
+function KompBlatt({ k, zu, fertig }: { k: Komponente; zu: () => void; fertig: (k: Komponente) => void }) {
+  const [name, setName] = useState(k.name)
+  const [menge, setMenge] = useState(k.menge)
+  const [kcal, setKcal] = useState(k.kcal)
+  const [e, setE] = useState(k.eiweiss_g)
+  const [kh, setKh] = useState(k.kohlenhydrate_g)
+  const [f, setF] = useState(k.fett_g)
+  const einheit = k.einheit === '%' ? '%' : k.einheit
+  return (
+    <Blatt titel="Bestandteil ändern" zu={zu}>
+      <label className="feld">Name<input value={name} onChange={(ev) => setName(ev.target.value)} /></label>
+      <div className="naehr-gitter">
+        <label className="feld">Menge ({einheit})<ZahlFeld wert={menge} stellen={0} setWert={setMenge} /></label>
+        <label className="feld">kcal<ZahlFeld wert={kcal} stellen={0} setWert={setKcal} /></label>
+        <label className="feld">Eiweiß g<ZahlFeld wert={e} setWert={setE} /></label>
+        <label className="feld">KH g<ZahlFeld wert={kh} setWert={setKh} /></label>
+        <label className="feld">Fett g<ZahlFeld wert={f} setWert={setF} /></label>
+      </div>
+      <p className="klein">Werte gelten für die angegebene Menge.</p>
+      <button className="gross" disabled={menge <= 0} onClick={() => {
+        const faktor = 100 / (menge || 100)
+        fertig({
+          ...k, name: name.trim() || k.name, menge: Math.round(menge), kcal: Math.round(kcal), eiweiss_g: r1(e), kohlenhydrate_g: r1(kh), fett_g: r1(f),
+          explizit: true,
+          pro100: { kcal: kcal * faktor, eiweiss: e * faktor, kh: kh * faktor, fett: f * faktor },
+          mikro100: k.menge > 0 && menge !== k.menge ? k.mikro100 : k.mikro100,
+        })
+      }}>Übernehmen</button>
+    </Blatt>
+  )
 }
 
 type Props =
-  | { entwurf: Entwurf; eintragId?: undefined; fertig: () => void; zurueck: () => void }
-  | { eintragId: number; entwurf?: undefined; fertig: () => void; zurueck?: undefined }
+  | { entwurf: Entwurf; eintragId?: undefined; fertig: () => void; zurueck: () => void; nochmalGefragt?: () => void; fotosGeaendert?: (f: Blob[]) => void }
+  | { eintragId: number; entwurf?: undefined; fertig: () => void; zurueck?: undefined; nochmalGefragt?: undefined; fotosGeaendert?: undefined }
 
 export default function Pruefen(props: Props) {
   const neu = !!props.entwurf
   const [e, setE] = useState<Entwurf | undefined>(props.entwurf)
   const [original, setOriginal] = useState<Eintrag>()
-  const [zeit, setZeit] = useState(zuLokalInput(props.entwurf?.zeitpunkt ?? Date.now()))
+  const [zeit, setZeit] = useState(() => zuLokalInput(props.entwurf?.zeitpunkt ?? Date.now()))
   const [faktor, setFaktor] = useState(1)
   const [geaendert, setGeaendert] = useState(false)
   const [plus, setPlus] = useState('')
-  const vorschau = useBlobUrl(props.entwurf?.foto)
-  const favs = useLiveQuery(() => db.favoriten.toArray(), []) ?? []
-  const index = useMemo(() => baueIndex(favs.map(favoritAlsLebensmittel)), [favs])
+  const [antwort, setAntwort] = useState('')
+  const [neueFotos, setNeueFotos] = useState<Blob[]>([])
+  const [kompOffen, setKompOffen] = useState<number>()
+  const [fehler, setFehler] = useState<string>()
+  const favs = useLiveQuery(() => db.favoriten.toArray(), [])
+  const index = useMemo(() => baueIndex((favs ?? []).map(favoritAlsLebensmittel)), [favs])
   const plusErgebnis = useMemo(() => (plus.trim() ? textErkennen(plus, index) : undefined), [plus, index])
   const einst = useLiveQuery(ladeEinstellungen)
 
@@ -92,7 +142,10 @@ export default function Pruefen(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.eintragId])
 
-  if (!e) return null
+  if (!e) return <section><div className="platzhalter" style={{ height: 360 }} /></section>
+
+  const fotos = [...(e.fotos ?? []), ...neueFotos]
+  const alteFotoIds = original ? fotoIdsVon(original) : []
 
   const setze = <K extends keyof Entwurf>(k: K, v: Entwurf[K]) => {
     setE({ ...e, [k]: v })
@@ -143,11 +196,25 @@ export default function Pruefen(props: Props) {
     setPlus('')
   }
 
+  async function fotoHinzu(f?: File) {
+    if (!f) return
+    try {
+      const klein = await verkleinern(f)
+      if (neu) {
+        const alle = [...(e!.fotos ?? []), klein].slice(0, 4)
+        setE({ ...e!, fotos: alle })
+        props.fotosGeaendert?.(alle)
+      } else setNeueFotos((n) => [...n, klein].slice(0, 4 - alteFotoIds.length))
+    } catch (err) {
+      setFehler(fehlerText(err))
+    }
+  }
+
   async function speichern() {
+    setFehler(undefined)
     const zp = new Date(zeit).getTime() || Date.now()
     const daten = {
       zeitpunkt: zp,
-      datum: datumKey(zp),
       typ: e!.typ,
       name: e!.name.trim() || 'Eintrag',
       beschreibung: e!.beschreibung,
@@ -163,28 +230,40 @@ export default function Pruefen(props: Props) {
       komponenten: e!.komponenten,
       mikro: e!.komponenten?.length ? undefined : e!.mikro,
     }
-    let korrigiert: boolean
-    if (original?.id !== undefined) {
-      korrigiert = original.korrigiert || geaendert
-      await db.eintraege.update(original.id, { ...daten, korrigiert })
-    } else {
-      korrigiert = e!.quelle !== 'manuell' && geaendert
-      await db.transaction('rw', db.eintraege, db.fotos, async () => {
-        const fotoId = e!.foto ? await db.fotos.add({ blob: e!.foto }) : undefined
-        await db.eintraege.add({ ...daten, fotoId, korrigiert })
-      })
-      entwurfLoeschen()
+    try {
+      if (original?.id !== undefined) {
+        const korrigiert = original.korrigiert || geaendert
+        const ids = [...alteFotoIds]
+        await db.transaction('rw', db.eintraege, db.fotos, async () => {
+          for (const blob of neueFotos) ids.push((await db.fotos.add({ blob })) as number)
+          await db.eintraege.update(original.id!, { ...daten, datum: datumKey(zp), korrigiert, fotoId: ids[0], fotoIds: ids.length ? ids : undefined })
+        })
+        await favoritMerken({ ...daten, datum: datumKey(zp), korrigiert })
+      } else {
+        await eintragNeu({ ...daten, fotos: e!.fotos, korrigiert: e!.quelle !== 'manuell' && geaendert })
+        await entwurfLoeschen()
+      }
+      toast(neu ? `${daten.name} gespeichert` : 'Änderung gespeichert')
+      props.fertig()
+    } catch (err) {
+      setFehler(fehlerText(err))
     }
-    // Merken: beim nächsten Mal reicht der Name (mit deinen Werten)
-    await favoritMerken({ ...daten, korrigiert })
-    props.fertig()
   }
 
   async function loeschen() {
     if (original?.id === undefined) return
-    if (!confirm('Eintrag löschen?')) return
-    await eintragLoeschen(original.id)
+    if (!(await frage({ titel: 'Eintrag löschen?', text: `„${original.name}“ wird gelöscht. Du kannst es direkt danach rückgängig machen.`, ok: 'Löschen', gefahr: true }))) return
+    const zurueck = await eintragLoeschen(original.id)
+    toastRueckgaengig(`„${original.name}“ gelöscht`, zurueck)
     props.fertig()
+  }
+
+  async function nochmalFragen() {
+    const text = vorlageNochmal({ hinweise: einst?.claude_hinweise, bisher: e!.claudeJson ?? e!.ki_roh ?? '', antwort })
+    const kopie = kopieren(text)
+    claudeOeffnen()
+    if (!(await kopie)) setFehler('Kopieren hat nicht geklappt. Bitte in Claude deine Antwort direkt schreiben.')
+    props.nochmalGefragt?.()
   }
 
   const komp = e.komponenten ?? []
@@ -192,10 +271,10 @@ export default function Pruefen(props: Props) {
   const mikroSelbst = !komp.length
   const mikroSetzen = (k: keyof Mikro, text: string) => {
     const n = zahlLesen(text)
-    const neu: Mikro = { ...e.mikro }
-    if (text.trim() === '' || !Number.isFinite(n) || n < 0) delete neu[k]
-    else neu[k] = n
-    setze('mikro', neu)
+    const neuM: Mikro = { ...e.mikro }
+    if (text.trim() === '' || !Number.isFinite(n) || n < 0) delete neuM[k]
+    else neuM[k] = n
+    setze('mikro', neuM)
   }
 
   return (
@@ -207,22 +286,45 @@ export default function Pruefen(props: Props) {
       </header>
 
       <div className="karte">
-        {neu ? (
-          vorschau && <img src={vorschau} className="foto-gross" alt="" />
-        ) : (
-          original?.fotoId && <FotoBild fotoId={original.fotoId} className="foto-gross" />
+        {(fotos.length > 0 || alteFotoIds.length > 0) && (
+          <div className="pruefen-fotos" data-kein-wischen>
+            {alteFotoIds.map((id) => <FotoBild key={id} fotoId={id} className={alteFotoIds.length + fotos.length === 1 ? 'foto-gross' : 'foto-mittel'} />)}
+            {fotos.length === 1 && !alteFotoIds.length
+              ? <FotoGross blob={fotos[0]} />
+              : fotos.map((b, i) => <Daumen key={i} blob={b} weg={() => {
+                if (neu) { const alle = (e.fotos ?? []).filter((_, j) => j !== i); setE({ ...e, fotos: alle }); props.fotosGeaendert?.(alle) }
+                else setNeueFotos(neueFotos.filter((x) => x !== b))
+              }} />)}
+          </div>
+        )}
+        {alteFotoIds.length + fotos.length < 4 && (
+          <label className="btn geist voll foto-hinzu">
+            <Icon name="kamera" size={18} /> Foto hinzufügen{e.quelle === 'Claude' ? ' (Bilder aus Claude kennt die App nicht)' : ''}
+            <input type="file" accept="image/*" hidden onChange={(ev) => { void fotoHinzu(ev.target.files?.[0]); ev.target.value = '' }} />
+          </label>
         )}
 
         <div className={`sicherheit s-${e.ki_sicherheit ?? 'keine'}`}>
           {QUELLE_TEXT[e.quelle]}
-          {e.ki_sicherheit && <> · Sicherheit {e.ki_sicherheit}</>}
+          {e.ki_sicherheit && <> · {SICHERHEIT_TEXT[e.ki_sicherheit]}</>}
           {e.portion && <> · {e.portion}</>}
         </div>
         <div className="erkannt-summe" style={{ paddingTop: 0 }}>
-          <span>{Math.round(e.kcal).toLocaleString('de-DE')} kcal</span>
+          <span>{fmt(e.kcal)} kcal</span>
           <span className="klein">E {Math.round(e.eiweiss_g)} g · KH {Math.round(e.kohlenhydrate_g)} g · F {Math.round(e.fett_g)} g</span>
         </div>
-        {e.rueckfrage && <p className="rueckfrage">{e.rueckfrage}</p>}
+        {e.rueckfrage && (
+          <div className="rueckfrage-karte">
+            <p className="rueckfrage"><b>Claude fragt:</b> {e.rueckfrage}</p>
+            {neu && (
+              <div className="plus-zeile">
+                <input placeholder="Deine Antwort" aria-label="Antwort auf Claudes Rückfrage" value={antwort} onChange={(ev) => setAntwort(ev.target.value)} />
+                <button disabled={!antwort.trim()} onClick={nochmalFragen}>Nochmal fragen</button>
+              </div>
+            )}
+            <p className="klein">Du kannst auch einfach so speichern und die Werte unten anpassen.</p>
+          </div>
+        )}
         {e.bestandteile.length > 0 && !komp.length && (
           <div className="chips">
             {e.bestandteile.map((b) => <span key={b} className="chip statisch">{b}</span>)}
@@ -236,24 +338,28 @@ export default function Pruefen(props: Props) {
 
         {komp.length > 0 && (
           <div className="feld">
-            Bestandteile
+            Bestandteile <span className="klein">– antippen zum Ändern</span>
             <div className="komponenten">
               {komp.map((k, i) => (
                 <div key={i} className={k.enthalten ? 'komp enthalten' : 'komp'}>
-                  <div className="komp-name">
+                  <button className="komp-name komp-knopf" onClick={() => !k.enthalten && setKompOffen(i)}>
                     {k.menge < 0 ? '− ' : ''}{k.name}
-                    <div className="klein">{k.enthalten ? 'schon enthalten' : `${k.kcal} kcal`}</div>
-                  </div>
+                    <span className="klein">{k.enthalten ? 'schon enthalten' : `${fmt(k.kcal)} kcal · E ${fmt(k.eiweiss_g)} · KH ${fmt(k.kohlenhydrate_g)} · F ${fmt(k.fett_g)}`}</span>
+                  </button>
                   {k.enthalten ? <span /> : (
                     <label className="komp-menge">
                       <input
-                        type="number" inputMode="numeric" value={k.menge}
+                        type="number" inputMode="numeric" value={k.menge} aria-label={`Menge ${k.name}`}
                         onChange={(ev) => setzeKomponenten(komp.map((x, j) => (j === i ? mitMenge(x, Number(ev.target.value) || 0) : x)))}
                       />
                       <span>{k.einheit}</span>
                     </label>
                   )}
-                  <button className="komp-weg" aria-label="Entfernen" onClick={() => setzeKomponenten(komp.filter((_, j) => j !== i))}><Icon name="x" size={18} /></button>
+                  <button className="komp-weg" aria-label={`${k.name} entfernen`} onClick={() => {
+                    const alt = komp
+                    setzeKomponenten(komp.filter((_, j) => j !== i))
+                    toastRueckgaengig(`${k.name} entfernt`, () => setzeKomponenten(alt))
+                  }}><Icon name="x" size={18} /></button>
                 </div>
               ))}
             </div>
@@ -286,13 +392,15 @@ export default function Pruefen(props: Props) {
           </div>
         </div>
 
-        <div className="raster">
-          {zahl('kcal', 'kcal')}
-          {zahl('eiweiss_g', 'Eiweiß g')}
-          {zahl('kohlenhydrate_g', 'KH g')}
-          {zahl('fett_g', 'Fett g')}
-          {e.typ === 'Getränk' ? zahl('ml', 'Menge ml') : zahl('gramm', 'Menge g')}
-        </div>
+        {!komp.length && (
+          <div className="raster">
+            {zahl('kcal', 'kcal')}
+            {zahl('eiweiss_g', 'Eiweiß g')}
+            {zahl('kohlenhydrate_g', 'KH g')}
+            {zahl('fett_g', 'Fett g')}
+            {e.typ === 'Getränk' ? zahl('ml', 'Menge ml') : zahl('gramm', 'Menge g')}
+          </div>
+        )}
 
         <details className="mikro-details">
           <summary>Vitamine & Mineralstoffe{mikro ? '' : ' (keine Werte)'}</summary>
@@ -317,13 +425,16 @@ export default function Pruefen(props: Props) {
               </div>
             </>
           )}
-          {!mikroSelbst && <p className="klein">Aus der Datenbank, berechnet aus den Bestandteilen (Richtwerte).</p>}
+          {!mikroSelbst && <p className="klein">Berechnet aus den Bestandteilen (Richtwerte bzw. Claudes Schätzung).</p>}
         </details>
 
-        <div className="chips">
-          {MAHLZEIT_TYPEN.map((t) => (
-            <button key={t} className={t === e.typ ? 'chip aktiv' : 'chip'} onClick={() => setze('typ', t)}>{t}</button>
-          ))}
+        <div className="feld" style={{ marginTop: 12 }}>
+          Mahlzeit
+          <div className="chips" role="radiogroup" aria-label="Mahlzeit">
+            {MAHLZEIT_TYPEN.map((t) => (
+              <button key={t} role="radio" aria-checked={t === e.typ} className={t === e.typ ? 'chip aktiv' : 'chip'} onClick={() => setze('typ', t)}>{t}</button>
+            ))}
+          </div>
         </div>
 
         <label className="feld">
@@ -332,17 +443,28 @@ export default function Pruefen(props: Props) {
         </label>
       </div>
 
+      {fehler && <p className="fehler" role="alert">{fehler}</p>}
       <div className="aktionen">
         <button className="gross" onClick={speichern}>Speichern</button>
         {!neu && original && (
           <button className="sekundaer" onClick={async () => {
-            await eintraegeKopieren([original], datumKey())
-            toast(`„${original.name}“ heute nochmal eingetragen`)
+            const ids = await eintraegeAufTag([original], datumKey())
+            toastRueckgaengig(`„${original.name}“ heute nochmal eingetragen`, async () => { await db.eintraege.bulkDelete(ids) })
             props.fertig()
           }}><Icon name="plus" size={18} /> Heute nochmal essen</button>
         )}
         {!neu && <button className="gefahr" onClick={loeschen}><Icon name="muell" size={18} /> Löschen</button>}
       </div>
+
+      {kompOffen !== undefined && komp[kompOffen] && (
+        <KompBlatt k={komp[kompOffen]} zu={() => setKompOffen(undefined)}
+          fertig={(k) => { setzeKomponenten(komp.map((x, j) => (j === kompOffen ? k : x))); setKompOffen(undefined) }} />
+      )}
     </section>
   )
+}
+
+function FotoGross({ blob }: { blob: Blob }) {
+  const url = useBlobUrl(blob)
+  return url ? <img src={url} className="foto-gross" alt="Foto zur Mahlzeit" /> : null
 }

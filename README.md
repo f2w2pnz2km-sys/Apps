@@ -10,25 +10,51 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 
 | Bereich | Inhalt |
 |---|---|
-| Heute | Hinweis-Satz, Ring mit übrigen kcal, Makro-Balken, Wasser, Mahlzeiten mit eigenem + |
-| Verlauf | 7 / 30 Tage: Balken mit Ziel-Linie, Ø kcal/Eiweiß, Bilanz, Nährstoff-Verteilung, alle Tage |
+| Heute | Ring mit übrigen kcal, Makro-Balken, bis zu 2 Vorschläge passend zur Uhrzeit, Mahlzeiten, Wasser. Höchstens ein Hinweis gleichzeitig. Links/rechts wischen = Tag wechseln, Tipp aufs Datum = Kalender, ⋯ = Tag vollständig / Notiz / kopieren |
+| Erfassen | Vorschläge („Passt gerade“, Vorlagen), Foto-Scan im Vollbild, Barcode mit Live-Kamera, Suche (verzeiht Tippfehler), **Claude fragen mit Bild** / **ohne Infos**, Mahlzeit-Korb mit „Eintragen“ (direkt) oder „Prüfen“ |
+| Verlauf | Woche / Monat / 3 Monate, Vergleich zum Zeitraum davor, Gewichtstrend, Tage „vollständig“ markieren, Tagesnotiz |
 | Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Makros, Wasser, BMI, Gewichtsverlauf |
-| Mehr | Hell/Dunkel, Kalender-Erinnerungen (.ics), Foto-Modell, gelernte Lebensmittel, Sicherung (JSON), CSV, eigene API |
-| Nährstoffe | Karte mit kcal/Makros antippen → Makros + 18 Mikronährstoffe (Ballaststoffe, Zucker, Salz, Mineralstoffe, Vitamine) mit Tagesziel (DGE, nach Geschlecht) und „woher kam's“ |
-| Extras | Serie (Tage in Folge), „Wie am Vortag“, „Heute nochmal essen“, größte Kalorienquellen, echter Verbrauch aus Gewicht + Essen, Profil per Link (unter Ziele → „Link kopieren“) |
+| Mehr | Gruppierte Liste wie die iPhone-Einstellungen mit Suche: Darstellung (Hell/Dunkel, Akzentfarbe, Schrift, Animationen, Startseite, Karten auf „Heute“, Wochenstart), Erfassen & Scan, Claude (Dauer-Hinweise, Vorschau, eigene API), Trinken (Gläser), Erinnerungen, gelernte/eigene Lebensmittel, Vorlagen, Daten & Sicherung, Hilfe |
+| Nährstoffe | Karte mit kcal/Makros antippen → Makros + 18 Mikronährstoffe mit Tagesziel (DGE) und „woher kam's“ |
+| Extras | Serie (abschaltbar), „Wie am Vortag“, Vorlagen, Mahlzeit/Tag kopieren, echter Verbrauch aus Gewicht + Essen, Profil per Link |
+
+**Gesten** (alle auch als Knopf): Einträge nach links wischen = löschen, nach rechts = heute nochmal essen, lange drücken = Menü.
+Blätter nach unten wegziehen. Zurück geht einen Schritt zurück (Blatt → Unterseite → voriger Screen). Alles Löschen ist rückgängig
+machbar – außer „Alle Daten löschen“.
+
+**Nichts geht verloren:** Die angefangene Mahlzeit (Korb, Text, Fotos) wird laufend gesichert und nach Neustart, App-Wechsel
+oder Update wiederhergestellt. Updates laden nur sofort, wenn gerade nichts offen ist – sonst erscheint „Neue Version · Jetzt laden“.
+Offline geht alles außer Online-Suche, Barcode-Abfrage neuer Produkte, Modell-Download und Claude.
 
 ### So erkennt die App Essen (kostenlos, alles auf dem Handy)
 
 | Weg | Wie | Genauigkeit | Kosten |
 |---|---|---|---|
 | **Text** | „2 Brötchen mit Käse, große Cola“ → Lebensmittel, Mengen, Größen werden erkannt und mit der eingebauten Nährwert-Datenbank (~190 Lebensmittel, Richtwerte pro 100 g) gerechnet | gut, wenn Menge angegeben | 0 € |
-| **Foto** | MobileCLIP-Bildmodell läuft im Browser (einmalig ~100 MB laden), sucht mehrere Lebensmittel im Bild (Ausschnitte + Farb-Regionen) und schätzt die Menge aus der Fläche | Menge nur grob geschätzt (ein Foto hat keine Tiefe) | 0 € |
-| **Barcode** | Foto vom Strichcode → Open Food Facts | sehr gut (Herstellerangaben) | 0 € |
+| **Foto** | MobileCLIP-Bildmodell läuft im Browser in einem Web Worker (einmalig ~100 MB laden), sucht mehrere Lebensmittel im Bild (Ausschnitte + Farb-Regionen) und schätzt die Menge aus der Fläche. Das „Leuchten“ zeigt, wo ein Treffer am ehesten liegt (überlappendes Raster, kein genauer Rahmen) | Menge nur grob geschätzt (ein Foto hat keine Tiefe) | 0 € |
+| **Barcode** | Live-Kamera (oder Foto/Nummer) → Open Food Facts; gefundene Produkte werden lokal gemerkt | sehr gut (Herstellerangaben) | 0 € |
 | **Gelernt** | Jeder gespeicherte Eintrag wird gemerkt, Korrekturen gelten beim nächsten Mal | so gut wie deine Korrektur | 0 € |
-| **Claude-App** | Anfrage + Foto per Teilen-Menü an die Claude-App, Antwort zurück einfügen | am genauesten | im Abo enthalten |
-| API (optional) | eigener Cloudflare Worker mit API-Schlüssel | sehr gut | pro Anfrage |
+| **Claude mit Bild** | Bis zu 4 Fotos + Infos + Anweisung per Teilen-Menü an die Claude-App, Antwort zurück einfügen | am genauesten | im Abo enthalten |
+| **Claude ohne Infos** | Kopiert nur die Anweisung und öffnet Claude – Essen, Erklärung und Bilder gibst du dort ein | am genauesten | im Abo enthalten |
+| API (optional) | eigener Cloudflare Worker mit API-Schlüssel (nur für „mit Bild“) | sehr gut | pro Anfrage |
 
-Code: `kalorien/src/erkennung/` (`lebensmittel.ts` Datenbank, `text.ts` Text-Erkenner, `foto.ts` Bilderkennung, `barcode.ts`).
+Claude antwortet mit einem Codeblock (`name`, `lebensmittel[]` mit Menge, kcal, Makros, Mikros, `sicherheit`, `rueckfrage`); die Summen rechnet
+die App selbst. Das alte Format (eine Mahlzeit mit Summen) bleibt lesbar. Bei mehreren Codeblöcken zählt der letzte gültige.
+
+Code: `kalorien/src/erkennung/` (`lebensmittel.ts` Datenbank, `text.ts` Text-Erkenner, `foto.ts` Download/Modell, `fotoKern.ts` Erkennung + Leuchten,
+`fotoWorker.ts`/`scan.ts` Web Worker mit Rückfall, `barcode.ts`), `claudeApp.ts` (Vorlagen + Antwort lesen), `entwurf.ts` (angefangene Mahlzeit).
+
+### Tests
+
+```bash
+cd kalorien
+npm test                      # Vitest: Summen, Migration, Sicherung, Claude-Antworten
+npm run build && npm run e2e  # Playwright: Gesten, Zurück, Einstellungen, Offline, ganzer Tag, 390×844 / 375×667, hell/dunkel
+node tests/e2e/leistung.mjs   # 5.000 Einträge
+FOTO=essen.jpg node tests/e2e/scan.mjs   # echter Foto-Scan (lädt das Modell, ~100 MB)
+```
+
+Offene Punkte für die nächste Session: [`docs/offen.md`](docs/offen.md).
 
 ## Optional: KI-Proxy (`kalorien-proxy/`, kostenpflichtig)
 
@@ -43,7 +69,8 @@ npx wrangler secret put APP_TOKEN           # frei gewähltes Passwort für die 
 npx wrangler deploy
 ```
 
-Danach in der App unter **Mehr → Erweitert: eigene API** die Worker-URL und das App-Token eintragen.
+Danach in der App unter **Mehr → Claude → Eigene API** die Worker-URL und das App-Token eintragen. Die API gilt nur für
+„Claude fragen mit Bild“ (bis zu 4 Fotos + Dauer-Hinweise), „ohne Infos“ geht immer über die Claude-App.
 
 Optional Tageslimit (Kostenbremse): KV-Namespace anlegen (`npx wrangler kv namespace create LIMIT`) und in `wrangler.toml` einkommentieren. `TAGESLIMIT` dort anpassen.
 

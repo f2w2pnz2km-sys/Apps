@@ -144,7 +144,7 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
           <div className="kpi-wert">{n ? fmt(kcalSchnitt) : '–'} <span className="klein">kcal</span></div>
           <div className="klein">
             {n && vorherSchnitt !== undefined
-              ? `${kcalSchnitt - vorherSchnitt >= 0 ? '+' : '−'}${fmt(Math.abs(kcalSchnitt - vorherSchnitt))} ggü. davor`
+              ? Math.abs(kcalSchnitt - vorherSchnitt) < 10 ? 'wie im Zeitraum davor' : `${kcalSchnitt - vorherSchnitt > 0 ? '+' : '−'}${fmt(Math.abs(kcalSchnitt - vorherSchnitt))} ggü. davor`
               : `Ziel ${fmt(einst.kcal_ziel)}`}
           </div>
         </div>

@@ -251,6 +251,12 @@ export function modellHerunterladen(): Promise<void> {
       setze({ phase: 'test', text: 'Probelauf …' })
       const d = new Uint8ClampedArray(64 * 64 * 3).fill(200)
       await bildVektoren(m, [new m.t.RawImage(d, 64, 64, 3)])
+      // Gescannt wird im Web Worker – das Modell hier wieder freigeben (spart Speicher auf dem iPhone).
+      // Fällt der Worker aus, lädt der Rückfall es bei Bedarf aus dem Browser-Speicher neu.
+      if (typeof Worker !== 'undefined') {
+        laden = undefined
+        await (m.vision as unknown as { dispose?: () => Promise<unknown> }).dispose?.().catch(() => {})
+      }
       setze({ phase: 'bereit', text: undefined })
     } catch (e) {
       localStorage.removeItem(BEREIT_KEY)

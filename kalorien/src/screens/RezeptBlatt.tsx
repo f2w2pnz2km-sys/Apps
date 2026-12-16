@@ -7,6 +7,7 @@ import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
 import { toast } from '../ui/toast'
+import { useRunterwischen } from '../ui/runterwischen'
 
 /** Rezept aus Zutaten anlegen: „500 g Nudeln, 400 g Hackfleisch, 1 Glas Tomatensoße“ → pro Portion */
 export default function RezeptBlatt({ index, zu, gespeichert }: {
@@ -45,9 +46,11 @@ export default function RezeptBlatt({ index, zu, gespeichert }: {
     gespeichert(eigenesAlsLebensmittel({ ...eintrag, id: id as number }))
   }
 
+  const wischRef = useRunterwischen(zu)
+
   return createPortal(
     <div className="blatt-hg" onClick={zu}>
-      <div className="blatt" role="dialog" aria-label="Rezept anlegen" onClick={(ev) => ev.stopPropagation()}>
+      <div ref={wischRef} className="blatt" role="dialog" aria-label="Rezept anlegen" onClick={(ev) => ev.stopPropagation()}>
         <div className="blatt-griff" />
         <div className="karte-kopf">
           <h2 style={{ margin: 0 }}>Rezept anlegen</h2>

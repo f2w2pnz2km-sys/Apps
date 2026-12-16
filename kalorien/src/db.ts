@@ -3,8 +3,9 @@ import type { Komponente } from './erkennung/text'
 import type { Lebensmittel } from './erkennung/lebensmittel'
 import { norm, komponenteAus } from './erkennung/text'
 import { LM_NACH_ID } from './erkennung/lebensmittel'
-import { mikroSkalieren, type Mikro } from './mikro'
+import { mikroLeer, mikroSkalieren, type Mikro } from './mikro'
 import { eintragMikro } from './mikroTag'
+import { mikro100NachName } from './mikroSchaetzen'
 
 export type MahlzeitTyp = 'Frühstück' | 'Mittag' | 'Abend' | 'Snack' | 'Getränk'
 export const MAHLZEIT_TYPEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
@@ -192,7 +193,8 @@ export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
     id: `fav:${f.id}`, name: f.name, syn: [], clip: '',
     kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
     portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
-    mikro: mikroSkalieren(f.mikro, k),
+    // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank
+    mikro: mikroLeer(f.mikro) ? mikro100NachName(f.name) : mikroSkalieren(f.mikro, k),
   }
 }
 

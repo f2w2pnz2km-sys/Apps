@@ -385,6 +385,7 @@ details summary.klein { cursor: pointer; }
 .marke { font-size: .72rem; font-weight: 650; color: var(--text-2); background: var(--flaeche-2); padding: 2px 7px; border-radius: 999px; }
 .plus-rund { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); }
 .foto-kopf { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.foto-abschnitt { font-size: .78rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 4px; }
 .foto-klein { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; flex: none; }
 .sicherheit-punkt { font-size: .75rem; font-weight: 650; padding: 3px 9px; border-radius: 999px; background: var(--flaeche-2); color: var(--text-2); white-space: nowrap; }
 .sicherheit-punkt.s-hoch { color: var(--gut, var(--akzent)); }
@@ -406,10 +407,10 @@ body:has(.korb) .toast { bottom: calc(env(safe-area-inset-bottom) + 220px); }
 .korb-weg { background: transparent; color: var(--text-2); min-height: 34px; width: 32px; padding: 0; }
 .korb button.gross { min-height: 50px; }
 .blatt-hg { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 38%); display: flex; align-items: flex-end; justify-content: center; animation: einblenden .15s ease both; }
-.blatt { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--flaeche); border-radius: 22px 22px 0 0;
+.blatt { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; background: var(--flaeche); border-radius: 22px 22px 0 0;
   padding: 8px 16px calc(env(safe-area-inset-bottom) + 16px); animation: hochfahren .22s ease both; }
 @keyframes hochfahren { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
-.blatt-griff { width: 40px; height: 5px; border-radius: 3px; background: var(--linie); margin: 0 auto 12px; }
+.blatt-griff { width: 40px; height: 5px; border-radius: 3px; background: var(--linie); margin: 0 auto 12px; box-shadow: 0 0 0 14px transparent; touch-action: none; }
 .blatt .chips { flex-wrap: wrap; }
 .mengen-zeile { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .mengen-zeile > label { display: flex; flex-direction: column; gap: 6px; }

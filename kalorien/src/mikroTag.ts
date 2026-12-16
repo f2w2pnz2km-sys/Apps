@@ -2,10 +2,13 @@
 import { LM_NACH_ID } from './erkennung/lebensmittel'
 import type { Komponente } from './erkennung/text'
 import { mikroAddieren, mikroLeer, mikroSkalieren, type Mikro, type MikroKey } from './mikro'
+import { mikro100NachName, mikroFuerPortion } from './mikroSchaetzen'
 
 interface MitMikro {
   name: string
   kcal: number
+  gramm?: number
+  ml?: number
   komponenten?: Komponente[]
   mikro?: Mikro
 }
@@ -13,7 +16,8 @@ interface MitMikro {
 /** Mikros eines Bestandteils (absolut). Schnelleinträge (%) haben keine. */
 export function komponenteMikro(k: Komponente): Mikro | undefined {
   if (k.enthalten || k.einheit === '%' || k.menge <= 0) return undefined
-  const m100 = k.mikro100 ?? LM_NACH_ID.get(k.lmId)?.mikro
+  // eigene Werte → Datenbank (über die ID) → Datenbank (über den Namen, z. B. alte gelernte Einträge)
+  const m100 = (mikroLeer(k.mikro100) ? undefined : k.mikro100) ?? LM_NACH_ID.get(k.lmId)?.mikro ?? mikro100NachName(k.name)
   return mikroSkalieren(m100, k.menge / 100)
 }
 
@@ -21,7 +25,9 @@ export function komponenteMikro(k: Komponente): Mikro | undefined {
 function teile(e: MitMikro): { name: string; kcal: number; mikro?: Mikro }[] {
   const aktiv = (e.komponenten ?? []).filter((k) => !k.enthalten && k.menge > 0)
   if (aktiv.length) return aktiv.map((k) => ({ name: k.name, kcal: k.kcal, mikro: komponenteMikro(k) }))
-  return [{ name: e.name, kcal: e.kcal, mikro: mikroLeer(e.mikro) ? undefined : e.mikro }]
+  // Ohne eigene Werte (z. B. Barcode/Claude ohne Mikros): Richtwerte aus der Datenbank über den Namen
+  const mikro = mikroLeer(e.mikro) ? (e.kcal > 0 ? mikroFuerPortion(e.name, e.gramm ?? e.ml, e.kcal) : undefined) : e.mikro
+  return [{ name: e.name, kcal: e.kcal, mikro }]
 }
 
 export function eintragMikro(e: MitMikro): Mikro | undefined {

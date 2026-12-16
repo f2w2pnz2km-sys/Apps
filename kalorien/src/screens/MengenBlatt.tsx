@@ -6,6 +6,7 @@ import { naehrwerte, portionsAuswahl } from '../erkennung/suche'
 import ZahlFeld from '../ui/ZahlFeld'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
+import { useRunterwischen } from '../ui/runterwischen'
 
 const ZUB = [
   ['paniert', ZUBEREITUNG_ARTEN.PANIERT],
@@ -38,9 +39,11 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf }: {
   const einheitWaehlen = (g: number) => { setBasis(g); setGramm(Math.round(g * anzahl)) }
   const anzahlSetzen = (a: number) => { setAnzahl(a); if (a > 0) setGramm(Math.round(basis * a)) }
 
+  const wischRef = useRunterwischen(zu)
+
   return createPortal(
     <div className="blatt-hg" onClick={zu}>
-      <div className="blatt" role="dialog" aria-label={`Menge für ${lm.name}`} onClick={(ev) => ev.stopPropagation()}>
+      <div ref={wischRef} className="blatt" role="dialog" aria-label={`Menge für ${lm.name}`} onClick={(ev) => ev.stopPropagation()}>
         <div className="blatt-griff" />
         <div className="karte-kopf">
           <div style={{ minWidth: 0 }}>

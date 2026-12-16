@@ -22,7 +22,7 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 | Weg | Wie | Genauigkeit | Kosten |
 |---|---|---|---|
 | **Text** | „2 Brötchen mit Käse, große Cola“ → Lebensmittel, Mengen, Größen werden erkannt und mit der eingebauten Nährwert-Datenbank (~190 Lebensmittel, Richtwerte pro 100 g) gerechnet | gut, wenn Menge angegeben | 0 € |
-| **Foto** | CLIP-Bildmodell läuft im Browser (einmalig ~150 MB laden), schlägt die wahrscheinlichsten Lebensmittel vor | erkennt *was*, nicht *wie viel* | 0 € |
+| **Foto** | MobileCLIP-Bildmodell läuft im Browser (einmalig ~100 MB laden), sucht mehrere Lebensmittel im Bild (Ausschnitte + Farb-Regionen) und schätzt die Menge aus der Fläche | Menge nur grob geschätzt (ein Foto hat keine Tiefe) | 0 € |
 | **Barcode** | Foto vom Strichcode → Open Food Facts | sehr gut (Herstellerangaben) | 0 € |
 | **Gelernt** | Jeder gespeicherte Eintrag wird gemerkt, Korrekturen gelten beim nächsten Mal | so gut wie deine Korrektur | 0 € |
 | **Claude-App** | Anfrage + Foto per Teilen-Menü an die Claude-App, Antwort zurück einfügen | am genauesten | im Abo enthalten |

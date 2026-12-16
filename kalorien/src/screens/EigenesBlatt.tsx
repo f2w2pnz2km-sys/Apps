@@ -8,6 +8,7 @@ import Icon from '../ui/Icon'
 import { toast } from '../ui/toast'
 import { zahlLesen } from '../ui/ZahlFeld'
 import { NAEHRSTOFFE, mikroLeer, type Mikro } from '../mikro'
+import { useRunterwischen } from '../ui/runterwischen'
 
 /** Eigenes Lebensmittel anlegen (Werte von der Packung) – oder Schnelleintrag (nur kcal) */
 export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: {
@@ -58,9 +59,11 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
   }
 
   const pro = schnell ? 'gesamt' : bezug === '100' ? `pro 100 ${einheit}` : `pro ${portionName || 'Portion'}`
+  const wischRef = useRunterwischen(zu)
+
   return createPortal(
     <div className="blatt-hg" onClick={zu}>
-      <div className="blatt" role="dialog" aria-label={schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'} onClick={(ev) => ev.stopPropagation()}>
+      <div ref={wischRef} className="blatt" role="dialog" aria-label={schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'} onClick={(ev) => ev.stopPropagation()}>
         <div className="blatt-griff" />
         <div className="karte-kopf">
           <h2 style={{ margin: 0 }}>{schnell ? 'Schnelleintrag' : 'Eigenes Lebensmittel'}</h2>

@@ -252,7 +252,7 @@ const ZEILEN: Zeile[] = [
   ['limo', 'Limonade', 'limo|limonade', 'a glass of lemonade soda', 40, 0, 9.5, 0, 330, undefined, D],
   ['eistee', 'Eistee', 'ice tea|icetea|eis tee', 'iced tea', 30, 0, 7, 0, 330, undefined, D],
   ['apfelschorle', 'Apfelschorle', 'schorle|saftschorle|johannisbeerschorle|rhabarberschorle', 'a glass of apple spritzer', 24, 0, 5.5, 0, 500, undefined, D],
-  ['apfelsaft', 'Apfelsaft', 'saft|traubensaft|multivitaminsaft|fruchtsaft', 'a glass of apple juice', 46, 0.1, 11, 0.1, 250, undefined, D],
+  ['apfelsaft', 'Apfelsaft', 'saft|traubensaft|fruchtsaft', 'a glass of apple juice', 46, 0.1, 11, 0.1, 250, undefined, D],
   ['orangensaft', 'Orangensaft', 'o-saft|osaft', 'a glass of orange juice', 43, 0.7, 9, 0.2, 250, undefined, D],
   ['smoothie', 'Smoothie', 'fruchtsmoothie|green smoothie', 'a smoothie', 55, 0.6, 12, 0.2, 250, undefined, D],
   ['energydrink', 'Energy Drink', 'energy|energydrink|energy dose', 'an energy drink can', 45, 0, 11, 0, 250, undefined, D],

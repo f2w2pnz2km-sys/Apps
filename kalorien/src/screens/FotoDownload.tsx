@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { downloadAbo, downloadStand, modellGroesse, modellHerunterladen, modellLoeschen } from '../erkennung/foto'
+import { altesModellDa, downloadAbo, downloadStand, DOWNLOAD_MB, modellGroesse, modellHerunterladen, modellLoeschen } from '../erkennung/foto'
 import Icon from '../ui/Icon'
 import { fmt } from '../ui/format'
 import { toast } from '../ui/toast'
@@ -25,11 +25,11 @@ export default function FotoDownload() {
         {s.phase === 'bereit' && <span className="chip statisch"><Icon name="check" size={14} /> bereit</span>}
       </div>
       <p className="klein" style={{ marginTop: 0 }}>
-        Läuft komplett auf deinem Handy: kostenlos, ohne Konto, nach dem Laden auch offline. Einmal herunterladen, am besten im WLAN.
+        Läuft komplett auf deinem Handy: kostenlos, ohne Konto, nach dem Laden auch offline. Erkennt mehrere Sachen auf einem Foto und schätzt die Menge. Einmal herunterladen, am besten im WLAN.
       </p>
 
       {s.phase === 'aus' && (
-        <button className="voll" onClick={starten}><Icon name="download" size={18} /> Jetzt herunterladen (ca. 115 MB)</button>
+        <button className="voll" onClick={starten}><Icon name="download" size={18} /> {altesModellDa() ? `Neue Version laden (ca. ${DOWNLOAD_MB} MB)` : `Jetzt herunterladen (ca. ${DOWNLOAD_MB} MB)`}</button>
       )}
 
       {laeuft && (

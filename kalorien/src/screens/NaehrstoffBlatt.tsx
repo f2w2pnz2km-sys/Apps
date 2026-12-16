@@ -4,6 +4,7 @@ import { tagMikro } from '../mikroTag'
 import MikroListe from '../ui/MikroListe'
 import Icon from '../ui/Icon'
 import { fmt, tagTitel } from '../ui/format'
+import { useRunterwischen } from '../ui/runterwischen'
 
 /** Bottom-Sheet: alles, was an einem Tag gegessen wurde – Makros und Mikronährstoffe */
 export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: {
@@ -22,9 +23,11 @@ export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: 
     { name: 'Fett', wert: s.fett_g, ziel: ziel.fett_ziel_g, einheit: 'g', farbe: 'var(--fett)' },
   ]
 
+  const wischRef = useRunterwischen(zu)
+
   return createPortal(
     <div className="blatt-hg" onClick={zu}>
-      <div className="blatt" role="dialog" aria-label="Nährstoffe" onClick={(ev) => ev.stopPropagation()}>
+      <div ref={wischRef} className="blatt" role="dialog" aria-label="Nährstoffe" onClick={(ev) => ev.stopPropagation()}>
         <div className="blatt-griff" />
         <div className="karte-kopf">
           <div>

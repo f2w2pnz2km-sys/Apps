@@ -8,7 +8,7 @@ import {
 import { verkleinern } from '../bild'
 import { schaetzen } from '../ki'
 import { baueIndex, komponenteAus, summieren, textErkennen, type Komponente } from '../erkennung/text'
-import { downloadAbo, downloadStand, fotoErkennen, modellHerunterladen, modellWarSchonGeladen, type FotoTreffer } from '../erkennung/foto'
+import { altesModellDa, downloadAbo, downloadStand, DOWNLOAD_MB, fotoErkennen, modellHerunterladen, modellWarSchonGeladen, type FotoTreffer } from '../erkennung/foto'
 import { barcodeAusFoto, produktLaden, produkteSuchen } from '../erkennung/barcode'
 import { suchen } from '../erkennung/suche'
 import type { Lebensmittel } from '../erkennung/lebensmittel'
@@ -52,7 +52,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
   const [eingabe, setEingabe] = useState('')
   const [korb, setKorb] = useState<KorbTeil[]>([])
   const [reiter, setReiter] = useState<Reiter>('zuletzt')
-  const [auswahl, setAuswahl] = useState<{ lm: Lebensmittel; quelle: Quelle; index?: number }>()
+  const [auswahl, setAuswahl] = useState<{ lm: Lebensmittel; quelle: Quelle; index?: number; g?: number }>()
   const [eigenesOffen, setEigenesOffen] = useState<string>() // Name zum Vorbelegen
   const [schnellOffen, setSchnellOffen] = useState(false)
   const [rezeptOffen, setRezeptOffen] = useState(false)
@@ -292,11 +292,11 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
 
   if (entwurf) return <Pruefen entwurf={entwurf} fertig={fertig} zurueck={() => setEntwurf(undefined)} />
 
-  const zeile = (lm: Lebensmittel, quelle: Quelle, marke?: string, g = lm.portion) => (
+  const zeile = (lm: Lebensmittel, quelle: Quelle, marke?: string, g = lm.portion, stueck?: number) => (
     <div key={lm.id + ':' + g} className="ergebnis">
-      <button className="ergebnis-text" onClick={() => setAuswahl({ lm, quelle })}>
+      <button className="ergebnis-text" onClick={() => setAuswahl({ lm, quelle, g: g !== lm.portion ? g : undefined })}>
         <span className="ergebnis-name">{lm.name}{marke && <span className="marke">{marke}</span>}</span>
-        <span className="klein">{fmt(g)} {lm.getraenk ? 'ml' : 'g'} · {fmt((lm.kcal * g) / 100)} kcal{lm.kategorie && lm.kategorie !== 'Eigene' ? ` · ${lm.kategorie}` : ''}</span>
+        <span className="klein">{stueck ? `${stueck} Stück · ` : ''}{fmt(g)} {lm.getraenk ? 'ml' : 'g'} · {fmt((lm.kcal * g) / 100)} kcal{lm.kategorie && lm.kategorie !== 'Eigene' ? ` · ${lm.kategorie}` : ''}</span>
       </button>
       <button className="plus-rund" aria-label={`${lm.name} hinzufügen`} onClick={() => inKorb([{ k: komponenteAus(lm, g), quelle }])}>
         <Icon name="plus" size={20} />
@@ -371,7 +371,9 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
             <div style={{ flex: 1, minWidth: 0 }}>
               <b>Dein Foto</b>
               <div className="klein">
-                {fotoStatus ?? (treffer ? 'Das könnte drauf sein – antippen für die Menge, + für typische Portion:' : 'Lass es erkennen oder beschreib unten, was drauf ist.')}
+                {fotoStatus ?? (treffer
+                  ? treffer.some((t) => t.sicher) ? 'Menge ist geschätzt – antippen zum Anpassen, + zum Übernehmen.' : 'Nicht ganz sicher – das könnte drauf sein:'
+                  : 'Lass es erkennen oder beschreib unten, was drauf ist.')}
               </div>
             </div>
             <button className="geist rund" aria-label="Foto entfernen" onClick={fotoWeg}><Icon name="x" /></button>
@@ -385,7 +387,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
             <>
               {dl.phase === 'fehler' && <p className="fehler">Download hat nicht geklappt: {dl.text}</p>}
               <button className="sekundaer voll" onClick={() => modellHerunterladen().then(() => foto && erkenneFoto(foto)).catch(() => {})}>
-                <Icon name="download" size={18} /> Foto-Erkennung laden (einmalig ca. 115 MB, WLAN)
+                <Icon name="download" size={18} /> {altesModellDa() ? `Neue, bessere Foto-Erkennung laden (ca. ${DOWNLOAD_MB} MB, WLAN)` : `Foto-Erkennung laden (einmalig ca. ${DOWNLOAD_MB} MB, WLAN)`}
               </button>
             </>
           )}
@@ -400,12 +402,36 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
               {dl.phase === 'laedt' && <div className="klein zahl-tab">{fmt(dl.geladen / 1e6)} von {fmt(dl.gesamt / 1e6)} MB · App offen lassen</div>}
             </div>
           )}
-          {treffer && (
-            <div className="ergebnisse">
-              {treffer.filter((t, i) => i === 0 || t.p >= 0.04).map((t) =>
-                zeile(t.lm, 'Erkennung', `${t.beilage ? 'Beilage? ' : ''}${Math.round(t.p * 100)} %`))}
-            </div>
-          )}
+          {treffer && (() => {
+            const sicher = treffer.filter((t) => t.sicher)
+            const weitere = treffer.filter((t) => !t.sicher)
+            return (
+              <>
+                {sicher.length > 0 && (
+                  <>
+                    <div className="foto-abschnitt">Erkannt</div>
+                    <div className="ergebnisse">
+                      {sicher.map((t) => zeile(t.lm, 'Erkennung', `${Math.round(t.p * 100)} %`, t.gramm, t.stueck))}
+                    </div>
+                    {sicher.length > 1 && (
+                      <button className="voll" style={{ marginTop: 8 }}
+                        onClick={() => inKorb(sicher.map((t) => ({ k: komponenteAus(t.lm, t.gramm, false), quelle: 'Erkennung' as Quelle })))}>
+                        <Icon name="plus" size={18} /> Alle {sicher.length} übernehmen · {fmt(sicher.reduce((a, t) => a + (t.lm.kcal * t.gramm) / 100, 0))} kcal
+                      </button>
+                    )}
+                  </>
+                )}
+                {weitere.length > 0 && (
+                  <>
+                    <div className="foto-abschnitt">{sicher.length ? 'Vielleicht auch' : 'Das könnte drauf sein'}</div>
+                    <div className="ergebnisse">
+                      {weitere.map((t) => zeile(t.lm, 'Erkennung', `${t.beilage ? 'Beilage? ' : ''}${Math.round(t.p * 100)} %`, t.gramm, t.stueck))}
+                    </div>
+                  </>
+                )}
+              </>
+            )
+          })()}
         </div>
       )}
 
@@ -569,7 +595,7 @@ export default function Erfassen({ fertig, typStart, tag }: { fertig: () => void
         <MengenBlatt
           key={auswahl.lm.id + (auswahl.index ?? '')}
           lm={auswahl.lm}
-          start={auswahl.index !== undefined ? korb[auswahl.index]?.k.menge : undefined}
+          start={auswahl.index !== undefined ? korb[auswahl.index]?.k.menge : auswahl.g}
           ersetzen={auswahl.index !== undefined}
           zu={() => setAuswahl(undefined)}
           hinzu={(k) => {

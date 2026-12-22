@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, datumKey, ladeEinstellungen, type Einstellungen, type Gewicht } from '../db'
 import { AKTIVITAET, ZIELE, zielDelta, alter, berechneBedarf, mitBerechnetenZielen, profilVollstaendig } from '../bedarf'
@@ -13,10 +13,32 @@ import GewichtBlatt from './GewichtBlatt'
 import { prognose } from '../prognose'
 import { bereich } from '../tagesziel'
 import { ListeZeile, Segment } from '../ui/Liste'
-import { gewichtSpeichern, kgGueltig, naechstesWiegen, wiegeTagText, wiegenInKalender } from '../wiegen'
+import { gewichtSpeichern, kgGueltig, naechstesWiegen, wiegeTagKurz, wiegenInKalender } from '../wiegen'
 
 const langesDatum = (d: string) => zuDatum(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
 const proWoche = (kg: number) => `${kg > 0 ? '+' : '−'}${fmt(Math.abs(kg), 2)} kg pro Woche`
+
+/** Zeile mit Pfeil: zeigt den aktuellen Wert, Antippen klappt die Einstellung auf */
+function Klapp({ icon, name, wert, startOffen = false, children }: {
+  icon: string
+  name: string
+  wert?: ReactNode
+  startOffen?: boolean
+  children: ReactNode | ((zu: () => void) => ReactNode)
+}) {
+  const [auf, setAuf] = useState(startOffen)
+  return (
+    <div className={auf ? 'klapp auf' : 'klapp'}>
+      <button className="lzeile" aria-expanded={auf} onClick={() => setAuf(!auf)}>
+        <span className="lzeile-icon"><Icon name={icon} size={18} /></span>
+        <span className="lzeile-text"><span className="lzeile-name">{name}</span></span>
+        <span className="lzeile-wert">{wert}</span>
+        <span className="lzeile-pfeil"><Icon name="rechts" size={18} /></span>
+      </button>
+      {auf && <div className="klapp-inhalt">{typeof children === 'function' ? children(() => setAuf(false)) : children}</div>}
+    </div>
+  )
+}
 
 export function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
   const [aktiv, setAktiv] = useState<number>()
@@ -67,7 +89,7 @@ export default function Ziele() {
   const echt = useLiveQuery(echterVerbrauch, [])
   const [e, setE] = useState<Einstellungen>()
   const [neuKg, setNeuKg] = useState('')
-  const [ok, setOk] = useState(false)
+  const offen = useRef<() => Promise<void>>(undefined)
   const [listeOffen, setListeOffen] = useState(false)
 
   useEffect(() => {
@@ -77,19 +99,23 @@ export default function Ziele() {
   useEffect(() => {
     if (!e || !gespeichert) return
     const neu = mitBerechnetenZielen({ ...e, profil_fertig: profilVollstaendig(e) || e.profil_fertig })
+    offen.current = undefined
     if (JSON.stringify(neu) === JSON.stringify(gespeichert)) return
-    const t = setTimeout(async () => {
+    const speichern = async () => {
+      offen.current = undefined
       await db.einstellungen.put({ ...gespeichert, ...neu })
       // Berechnete Ziele auch hier übernehmen (sonst stünden unter „Eigene“ alte Werte) – außer es wurde schon weitergetippt
       setE((alt) => (alt === e ? neu : alt))
-      setOk(true)
-    }, 500)
+    }
+    offen.current = speichern
+    const t = setTimeout(speichern, 500)
     return () => clearTimeout(t)
   }, [e, gespeichert])
+  // Seite schnell verlassen: letzte Änderung trotzdem noch speichern
+  useEffect(() => () => { void offen.current?.() }, [])
   if (!e || !gewichte) return null
 
   const set = <K extends keyof Einstellungen>(k: K, v: Einstellungen[K]) => {
-    setOk(false)
     setE((alt) => (alt ? { ...alt, [k]: v } : alt))
   }
   const voll = profilVollstaendig(e)
@@ -101,20 +127,13 @@ export default function Ziele() {
   ].filter(Boolean) as string[]
   const b = voll ? berechneBedarf(e) : undefined
   const a = alter(e.geburtsdatum)
-
-  const speichern = async () => {
-    const neu = mitBerechnetenZielen({ ...e, profil_fertig: voll || e.profil_fertig })
-    await db.einstellungen.put(neu)
-    if (voll && e.gewicht_kg && !gewichte.length) await db.gewicht.put({ datum: datumKey(), kg: e.gewicht_kg })
-    setE(neu)
-    setOk(true)
-  }
+  const koerperFehlt = fehlt.some((x) => x !== 'Gewicht')
 
   const gewichtEintragen = async () => {
     const kg = zahlLesen(neuKg)
     if (!kgGueltig(kg)) return
     await gewichtSpeichern(kg)
-    setE(await ladeEinstellungen())
+    set('gewicht_kg', kg)
     toast(`${fmt(kg, 1)} kg gespeichert`)
     setNeuKg('')
   }
@@ -133,148 +152,112 @@ export default function Ziele() {
   const startKg = basis[0]?.kg
   const naechste = naechstesWiegen(letzte?.datum, e.wiegen_alle)
 
+  const b_ = bereich(e)
+  const gewichtJetzt = letzte?.kg ?? (e.gewicht_kg > 30 ? e.gewicht_kg : undefined)
+
   return (
     <section>
-      <h1>Ziele & Bedarf</h1>
+      <h1>Ziele</h1>
 
       <div className="karte">
-        <h2>Dein Profil</h2>
-        <p className={fehlt.length ? 'fehler' : 'klein'} style={{ marginTop: 0 }}>
-          {fehlt.length ? `Fehlt noch: ${fehlt.join(', ')}` : '✓ Vollständig – wird automatisch gespeichert.'}
-        </p>
-        <div className="feld">
-          Geschlecht (für die Formel)
-          <div className="auswahl zwei">
-            <button className={e.geschlecht === 'm' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'm')}>Männlich</button>
-            <button className={e.geschlecht === 'w' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'w')}>Weiblich</button>
+        <div className="karte-kopf">
+          <h2 style={{ margin: 0 }}>Gewicht</h2>
+          {letzte && erste && letzte !== erste && (() => {
+            const t = gewichtTrend(gewichte)
+            const d = t[t.length - 1].trend - t[0].trend
+            return <span className="klein">Trend {d > 0 ? '+' : '−'}{fmt(Math.abs(d), 1)} kg seit {zuDatum(erste.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
+          })()}
+        </div>
+        <div className="gewicht-jetzt">{gewichtJetzt ? fmt(gewichtJetzt, 1) : '–'} <span className="klein">kg{letzte ? ` · ${zuDatum(letzte.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}` : ''}</span></div>
+        <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 12 }}>
+          <div className="mit-einheit" style={{ flex: 1 }}>
+            <input type="text" inputMode="decimal" aria-label="Heutiges Gewicht in kg" placeholder="Heute"
+              value={neuKg} onChange={(x) => setNeuKg(x.target.value)} />
+            <span>kg</span>
           </div>
+          <button onClick={gewichtEintragen} disabled={!neuKg} ><Icon name="waage" size={20} /> Eintragen</button>
         </div>
-        <div className="raster">
-          <label className="feld">
-            Größe
-            <div className="mit-einheit">
-              <ZahlFeld wert={e.groesse_cm} stellen={0} placeholder="z. B. 180" setWert={(n) => set('groesse_cm', n)} />
-              <span>cm</span>
-            </div>
-          </label>
-          <label className="feld">
-            Gewicht
-            <div className="mit-einheit">
-              <ZahlFeld wert={e.gewicht_kg} placeholder="z. B. 75" setWert={(n) => set('gewicht_kg', n)} />
-              <span>kg</span>
-            </div>
-          </label>
-        </div>
-        <label className="feld">
-          Geburtsdatum{a > 0 ? ` · ${a} Jahre` : ''}
-          <input type="date" value={e.geburtsdatum} max={datumKey()} onChange={(x) => set('geburtsdatum', x.target.value)} />
+        <label className="zielgewicht">
+          <span>Dein Zielgewicht</span>
+          <div className="mit-einheit">
+            <ZahlFeld wert={e.zielgewicht_kg} placeholder="z. B. 80" setWert={(n) => set('zielgewicht_kg', n)} />
+            <span>kg</span>
+          </div>
         </label>
-
-        <div className="feld">
-          Wie aktiv bist du im Alltag?
-          <div className="auswahl">
-            {AKTIVITAET.map((s) => (
-              <button key={s.pal} className={e.aktivitaet === s.pal ? 'option aktiv' : 'option'} onClick={() => set('aktivitaet', s.pal)}>
-                <span>{s.titel} <span className="klein">· Faktor {fmt(s.pal, 3)}</span></span>
-                <span className="klein">{s.text}</span>
-              </button>
-            ))}
+        {e.zielgewicht_kg > 30 && e.groesse_cm > 100 && e.zielgewicht_kg / (e.groesse_cm / 100) ** 2 < 18.5 && (
+            <p className="klein warn-text">Das wäre Untergewicht (BMI unter 18,5). Bitte ein höheres Ziel wählen.</p>
+          )}
+        {p && (
+          <div className="prognose">
+            <div className="zeile-flex"><b>Ziel {fmt(e.zielgewicht_kg, 1)} kg</b><span className="klein">{p.art === 'erreicht' ? 'erreicht 🎉' : `noch ${fmt(p.rest, 1)} kg`}</span></div>
+            {p.art !== 'erreicht' && Math.abs(startKg - e.zielgewicht_kg) > 0.1 && (
+              <div className="balken-bahn"><div className="balken-fuell" style={{ width: `${Math.max(0, Math.min(100, (1 - p.rest / Math.abs(startKg - e.zielgewicht_kg)) * 100))}%` }} /></div>
+            )}
+            <div className="klein">
+              {p.art === 'erreicht' ? 'Stark, geschafft!'
+                : p.art === 'trend' ? `Bei deinem jetzigen Trend etwa am ${langesDatum(p.datum!)} · ${proWoche(p.proWoche!)}`
+                  : p.art === 'beispiel' ? `Mit ${proWoche(p.proWoche!)} wärst du etwa am ${langesDatum(p.datum!)} da. Das ist nur ein Beispiel. Dein echtes Datum kommt ab 4 Wiegungen über mindestens 2 Wochen.`
+                    : p.art === 'falsche-richtung' ? `Dein Trend geht gerade in die andere Richtung (${proWoche(p.proWoche!)}).`
+                      : 'Dein Gewicht bewegt sich gerade kaum – noch kein Datum möglich.'}
+            </div>
           </div>
-        </div>
+        )}
+        <Gewichtsverlauf werte={gewichte} />
+      </div>
 
-        <div className="feld" style={{ marginBottom: 0 }}>
-          Ziel
+      <div className="lgruppe"><div className="lgruppe-inhalt">
+        <Klapp icon="glocke" name="Ans Wiegen erinnern" wert={naechste ? wiegeTagKurz(naechste) : 'aus'}>
+          <div className="feld">
+          <span className="klein">Erinnern alle … Tage</span>
+          <Segment label="Ans Wiegen erinnern" wert={String(e.wiegen_alle)} setWert={(x) => set('wiegen_alle', Number(x))}
+            optionen={[['3', '3'], ['7', '7'], ['14', '14'], ['0', 'Aus']]} />
+          </div>
+        {naechste && (
+          <>
+            <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 6 }}>
+              <input type="time" style={{ flex: 1, minWidth: 0 }} aria-label="Uhrzeit zum Wiegen" value={e.wiegen_zeit} onChange={(x) => x.target.value && set('wiegen_zeit', x.target.value)} />
+              <button className="sekundaer" onClick={() => wiegenInKalender(e, naechste)}><Icon name="glocke" size={18} /> In den Kalender</button>
+            </div>
+            <p className="klein" style={{ marginTop: 0 }}>Dein iPhone meldet sich dann am Abend davor („Morgen früh bitte wiegen“) und morgens. In der App erinnert dich „Heute“ auch ohne Kalender.</p>
+          </>
+        )}
+        </Klapp>
+        <ListeZeile icon="waage" name="Alle Wiegungen" wert={fmt(gewichte.length)} onClick={() => setListeOffen(true)} />
+      </div></div>
+      {listeOffen && <GewichtBlatt werte={gewichte} zu={() => setListeOffen(false)} geaendert={gewichtGeaendert} />}
+
+      <div className="lgruppe">
+        <div className="lgruppe-titel">Dein Plan</div>
+        <div className="lgruppe-inhalt">
+          <Klapp icon="ziele" name="Ziel" wert={ZIELE.find((z) => z.wert === e.ziel)?.titel}>
+            {(zu) => (
           <div className="auswahl drei">
             {ZIELE.map((z) => (
-              <button key={z.wert} className={e.ziel === z.wert ? 'option aktiv' : 'option'} onClick={() => set('ziel', z.wert)}>
+              <button key={z.wert} className={e.ziel === z.wert ? 'option aktiv' : 'option'} onClick={() => { set('ziel', z.wert); zu() }}>
                 <span>{z.titel}</span>
                 <span className="klein">{z.kcal ? `${z.kcal > 0 ? '+' : '−'}${Math.abs(z.kcal)} kcal` : '± 0 kcal'}</span>
               </button>
             ))}
           </div>
-        </div>
-      </div>
-
-      {b ? (
-        <div className="karte">
-          <div className="karte-kopf">
-            <h2>Dein Bedarf</h2>
-            <button className="sekundaer klein-btn" onClick={async () => {
-              const link = profilLinkErstellen(e)
-              try { await navigator.clipboard.writeText(link); toast('Profil-Link kopiert (z. B. für ein neues Handy)') }
-              catch { prompt('Profil-Link', link) }
-            }}>Link kopieren</button>
+            )}
+          </Klapp>
+          <Klapp icon="flamme" name="Sport & Alltag" wert={AKTIVITAET.find((s) => s.pal === e.aktivitaet)?.titel}>
+            {(zu) => (
+          <div className="auswahl">
+            {AKTIVITAET.map((s) => (
+              <button key={s.pal} className={e.aktivitaet === s.pal ? 'option aktiv' : 'option'} onClick={() => { set('aktivitaet', s.pal); zu() }}>
+                <span>{s.titel} <span className="klein">· Faktor {fmt(s.pal, 3)}</span></span>
+                <span className="klein">{s.text}</span>
+              </button>
+            ))}
           </div>
-          <div className="bedarf-gross">
-            <div className="kpi-label">{bereich(e) ? 'Rechnerisch für dein Ziel' : 'Tagesziel'}</div>
-            <div className="kpi-wert">{fmt(e.ziele_auto ? b.kcal : e.kcal_ziel)} <span className="klein">kcal</span></div>
-            {!e.ziele_auto && <div className="klein">Eigenes Ziel · die Formel käme auf {fmt(b.kcal)} kcal</div>}
-          </div>
-          <div className="bedarf-zeilen">
-            <div className="bedarf-zeile"><span>Grundumsatz <span className="klein">(in Ruhe)</span></span><b>{fmt(b.grundumsatz)} kcal</b></div>
-            <div className="bedarf-zeile"><span>Gesamtumsatz <span className="klein">(× {fmt(e.aktivitaet, 3)})</span></span><b>{fmt(b.gesamtumsatz)} kcal</b></div>
-            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--eiweiss)' }} />Eiweiß</span><b>{b.eiweiss_g} g</b></div>
-            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--kh)' }} />Kohlenhydrate</span><b>{b.kohlenhydrate_g} g</b></div>
-            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--fett)' }} />Fett</span><b>{b.fett_g} g</b></div>
-            <div className="bedarf-zeile"><span>Wasser</span><b>{fmt(b.wasser_ml / 1000, 1)} l</b></div>
-            <div className="bedarf-zeile"><span>BMI</span><b>{fmt(b.bmi, 1)} · {b.bmiText}</b></div>
-          </div>
-          <details style={{ marginTop: 12 }}>
-            <summary className="klein">Wie wird das berechnet?</summary>
-            <p className="klein">
-              Grundumsatz nach Mifflin-St Jeor: 10 × Gewicht + 6,25 × Größe − 5 × Alter {e.geschlecht === 'w' ? '− 161' : '+ 5'}.
-              Mal Aktivitätsfaktor = Gesamtumsatz, dazu dein Ziel ({zielDelta(e) ? `${zielDelta(e) > 0 ? '+' : '−'}${Math.abs(zielDelta(e))} kcal` : 'Gewicht halten'}, nie unter den Grundumsatz).
-              Eiweiß {e.ziel === 'abnehmen' ? '2,0' : '1,8'} g pro kg, Fett 30 % der Kalorien, Rest Kohlenhydrate, Wasser 35 ml pro kg.
-              Das ist eine Schätzung – ob sie passt, zeigt dein Gewicht nach 2–3 Wochen.
-            </p>
-          </details>
-        </div>
-      ) : (
-        <div className="tipp"><Icon name="info" size={20} /><span>Fülle Geschlecht, Größe, Gewicht und Geburtsdatum aus – dann wird dein Bedarf berechnet.</span></div>
-      )}
-
-      {b && (
-        <div className="karte">
-          <h2>Dein echter Verbrauch</h2>
-          {echt ? (
-            <>
-              <div className="bedarf-gross">
-                <div className="kpi-wert">{fmt(echt.kcal)} <span className="klein">kcal/Tag</span></div>
-                <div className="klein">
-                  {Math.abs(echt.kcal - b.gesamtumsatz) < 100 ? 'passt gut zur Formel' : echt.kcal > b.gesamtumsatz
-                    ? `${fmt(echt.kcal - b.gesamtumsatz)} kcal mehr als die Formel`
-                    : `${fmt(b.gesamtumsatz - echt.kcal)} kcal weniger als die Formel`}
-                </div>
-              </div>
-              <p className="klein">
-                Aus {echt.erfassteTage} erfassten Tagen (Ø {fmt(echt.schnittKcal)} kcal) und {echt.aenderungKg > 0 ? '+' : echt.aenderungKg < 0 ? '−' : '±'}{fmt(Math.abs(echt.aenderungKg), 1)} kg in {echt.tage} Tagen.
-                Grobe Schätzung – Wasser im Körper schwankt. Je mehr Tage, desto genauer.
-              </p>
-              {!e.ziele_auto ? null : (
-                <button className="sekundaer voll" onClick={() => {
-                  setOk(false)
-                  setE({ ...e, ziele_auto: false, ...zieleAusVerbrauch(e, echt.kcal), ...(e.wasser_eigen ? {} : { wasser_ziel_ml: b.wasser_ml }) })
-                  toast('Übernommen – neues Tagesziel gespeichert')
-                }}>Als Tagesziel nehmen ({fmt(zieleAusVerbrauch(e, echt.kcal).kcal_ziel)} kcal)</button>
-              )}
-            </>
-          ) : (
-            <p className="klein" style={{ margin: 0 }}>
-              Die Formel ist nur ein Startwert. Wiege dich 1–2× pro Woche (morgens, nach dem Klo) und trag dein Essen ein.
-              Nach etwa 2 Wochen rechnet die App hier aus, was du wirklich verbrauchst.
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="karte">
-        <div className="karte-kopf">
-          <h2>Tagesziele</h2>
-          <div className="segment">
+            )}
+          </Klapp>
+          <Klapp icon="essen" name="Tagesziele" wert={b_ ? `${fmt(e.bereich_von)}–${fmt(e.bereich_bis)} kcal` : `${fmt(e.ziele_auto && b ? b.kcal : e.kcal_ziel)} kcal`}>
+          <div className="segment" style={{ marginBottom: 12 }}>
             <button className={e.ziele_auto ? 'aktiv' : ''} onClick={() => set('ziele_auto', true)}>Automatisch</button>
             <button className={!e.ziele_auto ? 'aktiv' : ''} onClick={() => set('ziele_auto', false)}>Eigene</button>
           </div>
-        </div>
         {e.ziele_auto ? (
           <p className="klein" style={{ marginTop: 0 }}>Die Ziele kommen aus deinem Profil und passen sich an, wenn du ein neues Gewicht einträgst.</p>
         ) : (
@@ -326,71 +309,95 @@ export default function Ziele() {
             </span>
           </label>
         )}
-        <button className="gross" onClick={speichern}>
-          {ok ? <><Icon name="check" size={20} /> Gespeichert</> : 'Speichern'}
-        </button>
+          </Klapp>
+          {b && (
+            <Klapp icon="info" name="Dein Bedarf" wert={`${fmt(echt?.kcal ?? b.gesamtumsatz)} kcal`}>
+          <div className="bedarf-gross">
+            <div className="kpi-label">{bereich(e) ? 'Rechnerisch für dein Ziel' : 'Tagesziel'}</div>
+            <div className="kpi-wert">{fmt(e.ziele_auto ? b.kcal : e.kcal_ziel)} <span className="klein">kcal</span></div>
+            {!e.ziele_auto && <div className="klein">Eigenes Ziel · die Formel käme auf {fmt(b.kcal)} kcal</div>}
+          </div>
+          <div className="bedarf-zeilen">
+            <div className="bedarf-zeile"><span>Grundumsatz <span className="klein">(in Ruhe)</span></span><b>{fmt(b.grundumsatz)} kcal</b></div>
+            <div className="bedarf-zeile"><span>Gesamtumsatz <span className="klein">(× {fmt(e.aktivitaet, 3)})</span></span><b>{fmt(b.gesamtumsatz)} kcal</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--eiweiss)' }} />Eiweiß</span><b>{b.eiweiss_g} g</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--kh)' }} />Kohlenhydrate</span><b>{b.kohlenhydrate_g} g</b></div>
+            <div className="bedarf-zeile"><span><i className="punkt-farbe" style={{ background: 'var(--fett)' }} />Fett</span><b>{b.fett_g} g</b></div>
+            <div className="bedarf-zeile"><span>Wasser</span><b>{fmt(b.wasser_ml / 1000, 1)} l</b></div>
+            <div className="bedarf-zeile"><span>BMI</span><b>{fmt(b.bmi, 1)} · {b.bmiText}</b></div>
+          </div>
+          <details style={{ marginTop: 12 }}>
+            <summary className="klein">Wie wird das berechnet?</summary>
+            <p className="klein">
+              Grundumsatz nach Mifflin-St Jeor: 10 × Gewicht + 6,25 × Größe − 5 × Alter {e.geschlecht === 'w' ? '− 161' : '+ 5'}.
+              Mal Aktivitätsfaktor = Gesamtumsatz, dazu dein Ziel ({zielDelta(e) ? `${zielDelta(e) > 0 ? '+' : '−'}${Math.abs(zielDelta(e))} kcal` : 'Gewicht halten'}, nie unter den Grundumsatz).
+              Eiweiß {e.ziel === 'abnehmen' ? '2,0' : '1,8'} g pro kg, Fett 30 % der Kalorien, Rest Kohlenhydrate, Wasser 35 ml pro kg.
+              Das ist eine Schätzung – ob sie passt, zeigt dein Gewicht nach 2–3 Wochen.
+            </p>
+          </details>
+              <h3 style={{ marginTop: 18 }}>Dein echter Verbrauch</h3>
+          {echt ? (
+            <>
+              <div className="bedarf-gross">
+                <div className="kpi-wert">{fmt(echt.kcal)} <span className="klein">kcal/Tag</span></div>
+                <div className="klein">
+                  {Math.abs(echt.kcal - b.gesamtumsatz) < 100 ? 'passt gut zur Formel' : echt.kcal > b.gesamtumsatz
+                    ? `${fmt(echt.kcal - b.gesamtumsatz)} kcal mehr als die Formel`
+                    : `${fmt(b.gesamtumsatz - echt.kcal)} kcal weniger als die Formel`}
+                </div>
+              </div>
+              <p className="klein">
+                Aus {echt.erfassteTage} erfassten Tagen (Ø {fmt(echt.schnittKcal)} kcal) und {echt.aenderungKg > 0 ? '+' : echt.aenderungKg < 0 ? '−' : '±'}{fmt(Math.abs(echt.aenderungKg), 1)} kg in {echt.tage} Tagen.
+                Grobe Schätzung – Wasser im Körper schwankt. Je mehr Tage, desto genauer.
+              </p>
+              {!e.ziele_auto ? null : (
+                <button className="sekundaer voll" onClick={() => {
+                                setE({ ...e, ziele_auto: false, ...zieleAusVerbrauch(e, echt.kcal), ...(e.wasser_eigen ? {} : { wasser_ziel_ml: b.wasser_ml }) })
+                  toast('Übernommen – neues Tagesziel gespeichert')
+                }}>Als Tagesziel nehmen ({fmt(zieleAusVerbrauch(e, echt.kcal).kcal_ziel)} kcal)</button>
+              )}
+            </>
+          ) : (
+            <p className="klein" style={{ margin: 0 }}>
+              Die Formel ist nur ein Startwert. Wiege dich 1–2× pro Woche (morgens, nach dem Klo) und trag dein Essen ein.
+              Nach etwa 2 Wochen rechnet die App hier aus, was du wirklich verbrauchst.
+            </p>
+          )}
+            </Klapp>
+          )}
+        </div>
       </div>
 
-      <div className="karte">
-        <div className="karte-kopf">
-          <h2>Gewicht</h2>
-          {letzte && erste && letzte !== erste && (() => {
-            const t = gewichtTrend(gewichte)
-            const d = t[t.length - 1].trend - t[0].trend
-            return <span className="klein">Trend {d > 0 ? '+' : '−'}{fmt(Math.abs(d), 1)} kg seit {zuDatum(erste.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
-          })()}
-        </div>
-        <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 12 }}>
-          <div className="mit-einheit" style={{ flex: 1 }}>
-            <input type="text" inputMode="decimal" aria-label="Heutiges Gewicht in kg" placeholder={letzte ? fmt(letzte.kg, 1) : 'Gewicht'}
-              value={neuKg} onChange={(x) => setNeuKg(x.target.value)} />
-            <span>kg</span>
-          </div>
-          <button onClick={gewichtEintragen} disabled={!neuKg} ><Icon name="waage" size={20} /> Eintragen</button>
-        </div>
-        <label className="feld">
-          Dein Zielgewicht
-          <div className="mit-einheit">
-            <ZahlFeld wert={e.zielgewicht_kg} placeholder="z. B. 80" setWert={(n) => set('zielgewicht_kg', n)} />
-            <span>kg</span>
-          </div>
-          {e.zielgewicht_kg > 30 && e.groesse_cm > 100 && e.zielgewicht_kg / (e.groesse_cm / 100) ** 2 < 18.5 && (
-            <span className="klein warn-text">Das wäre Untergewicht (BMI unter 18,5). Bitte ein höheres Ziel wählen.</span>
-          )}
-        </label>
-        {p && (
-          <div className="prognose">
-            <div className="zeile-flex"><b>Ziel {fmt(e.zielgewicht_kg, 1)} kg</b><span className="klein">{p.art === 'erreicht' ? 'erreicht 🎉' : `noch ${fmt(p.rest, 1)} kg`}</span></div>
-            {p.art !== 'erreicht' && Math.abs(startKg - e.zielgewicht_kg) > 0.1 && (
-              <div className="balken-bahn"><div className="balken-fuell" style={{ width: `${Math.max(0, Math.min(100, (1 - p.rest / Math.abs(startKg - e.zielgewicht_kg)) * 100))}%` }} /></div>
-            )}
-            <div className="klein">
-              {p.art === 'erreicht' ? 'Stark, geschafft!'
-                : p.art === 'trend' ? `Bei deinem jetzigen Trend etwa am ${langesDatum(p.datum!)} · ${proWoche(p.proWoche!)}`
-                  : p.art === 'beispiel' ? `Mit ${proWoche(p.proWoche!)} wärst du etwa am ${langesDatum(p.datum!)} da. Das ist nur ein Beispiel. Dein echtes Datum kommt ab 4 Wiegungen über mindestens 2 Wochen.`
-                    : p.art === 'falsche-richtung' ? `Dein Trend geht gerade in die andere Richtung (${proWoche(p.proWoche!)}).`
-                      : 'Dein Gewicht bewegt sich gerade kaum – noch kein Datum möglich.'}
-            </div>
-          </div>
-        )}
+      <div className="lgruppe">
+        <div className="lgruppe-titel">Über dich</div>
+        <div className="lgruppe-inhalt">
+          <Klapp icon="mehr" name="Körperdaten" startOffen={koerperFehlt} wert={koerperFehlt ? 'fehlt noch' : `${fmt(e.groesse_cm)} cm · ${a} Jahre`}>
         <div className="feld">
-          <span>Nächstes Wiegen{naechste ? <>: <b>{wiegeTagText(naechste)}</b></> : ''}</span>
-          <span className="klein">Erinnern alle … Tage</span>
-          <Segment label="Ans Wiegen erinnern" wert={String(e.wiegen_alle)} setWert={(x) => set('wiegen_alle', Number(x))}
-            optionen={[['3', '3'], ['7', '7'], ['14', '14'], ['0', 'Aus']]} />
+          Geschlecht (für die Formel)
+          <div className="auswahl zwei">
+            <button className={e.geschlecht === 'm' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'm')}>Männlich</button>
+            <button className={e.geschlecht === 'w' ? 'option aktiv' : 'option'} onClick={() => set('geschlecht', 'w')}>Weiblich</button>
+          </div>
         </div>
-        {naechste && (
-          <>
-            <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 6 }}>
-              <input type="time" style={{ flex: 1, minWidth: 0 }} aria-label="Uhrzeit zum Wiegen" value={e.wiegen_zeit} onChange={(x) => x.target.value && set('wiegen_zeit', x.target.value)} />
-              <button className="sekundaer" onClick={() => wiegenInKalender(e, naechste)}><Icon name="glocke" size={18} /> In den Kalender</button>
+          <label className="feld">
+            Größe
+            <div className="mit-einheit">
+              <ZahlFeld wert={e.groesse_cm} stellen={0} placeholder="z. B. 180" setWert={(n) => set('groesse_cm', n)} />
+              <span>cm</span>
             </div>
-            <p className="klein" style={{ marginTop: 0 }}>Dein iPhone meldet sich dann am Abend davor („Morgen früh bitte wiegen“) und morgens. In der App erinnert dich „Heute“ auch ohne Kalender.</p>
-          </>
-        )}
-        <Gewichtsverlauf werte={gewichte} />
-        <ListeZeile name="Alle Wiegungen" unter="Ändern oder löschen" wert={fmt(gewichte.length)} onClick={() => setListeOffen(true)} />
-        {listeOffen && <GewichtBlatt werte={gewichte} zu={() => setListeOffen(false)} geaendert={gewichtGeaendert} />}
+          </label>
+        <label className="feld">
+          Geburtsdatum{a > 0 ? ` · ${a} Jahre` : ''}
+          <input type="date" value={e.geburtsdatum} max={datumKey()} onChange={(x) => set('geburtsdatum', x.target.value)} />
+        </label>
+            <button className="sekundaer voll" onClick={async () => {
+              const link = profilLinkErstellen(e)
+              try { await navigator.clipboard.writeText(link); toast('Profil-Link kopiert (z. B. für ein neues Handy)') }
+              catch { prompt('Profil-Link', link) }
+            }}>Profil-Link kopieren</button>
+          </Klapp>
+        </div>
+        <div className={fehlt.length ? 'lgruppe-fuss fehler' : 'lgruppe-fuss'}>{fehlt.length ? `Für deinen Bedarf fehlt noch: ${fehlt.join(', ')}` : 'Alles wird automatisch gespeichert.'}</div>
       </div>
     </section>
   )

@@ -335,3 +335,21 @@ button:active:not(:disabled), .btn:active, .lzeile:active { transform: scale(.97
 .alt-foto:has(.foto-gross) { flex: 1; }
 .alt-foto .foto-daumen-weg { top: 6px; right: 6px; }
 .top-zeile.muster-zeile { grid-template-columns: 1fr auto; }
+
+/* ── Ziele: Gewicht oben, Rest zum Aufklappen ─────────────────── */
+.gewicht-jetzt { font-size: 2.1rem; font-weight: 800; line-height: 1.1; margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
+.gewicht-jetzt .klein { font-weight: 500; }
+.zielgewicht { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-weight: 550; }
+.zielgewicht .mit-einheit { width: 132px; flex: none; }
+.klapp + .klapp, .klapp + .lzeile { border-top: 1px solid var(--linie); }
+.klapp + .lzeile::before { display: none; }
+.klapp .lzeile-wert { max-width: 55%; }
+.klapp .lzeile-pfeil { transition: transform .2s; }
+.klapp.auf .lzeile-pfeil { transform: rotate(90deg); }
+.klapp-inhalt { padding: 4px 14px 14px; }
+.klapp-inhalt > .feld:last-child { margin-bottom: 0; }
+
+/* iPhone zeichnet Datum/Uhrzeit sonst mit eigener Breite, Höhe und mittig */
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 48px; text-align: left; }
+input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.lzeile input[type=time] { min-height: 40px; }

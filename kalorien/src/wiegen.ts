@@ -22,10 +22,10 @@ export function naechstesWiegen(letzte: string | undefined, alle: number, heute 
   return d < heute ? heute : d
 }
 
-export function wiegeTagText(tag: string, heute = datumKey()): string {
+export function wiegeTagKurz(tag: string, heute = datumKey()): string {
   if (tag === heute) return 'heute'
   if (tag === tagVerschieben(heute, 1)) return 'morgen früh'
-  return zuDatum(tag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+  return zuDatum(tag).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 export function wiegenInKalender(e: Einstellungen, naechste: string) {

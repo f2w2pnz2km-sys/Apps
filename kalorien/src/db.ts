@@ -146,13 +146,25 @@ export interface Einstellungen {
   /** ms – wann zuletzt eine Sicherung erstellt wurde */
   letzte_sicherung: number
   einfuehrung_fertig: boolean
+  // ── seit Dezember 2026 ──
+  /** 0 = kein Zielgewicht */
+  zielgewicht_kg: number
+  /** Tag wird als Kalorienbereich gezeigt (ohne „drüber/drunter“) statt als genaues Ziel */
+  bereich_an: boolean
+  bereich_von: number
+  bereich_bis: number
+  /** Fasten-Uhr: angepeilte Stunden ohne Essen */
+  fasten_stunden: number
+  /** Wasserziel selbst festgelegt → nicht aus dem Profil überschreiben */
+  wasser_eigen: boolean
 }
 
 export type Akzent = 'aurora' | 'lila' | 'tuerkis' | 'pink' | 'gruen' | 'orange'
-export type HeuteKarte = 'bilanz' | 'vorschlaege' | 'wasser' | 'mahlzeiten' | 'alkohol'
+export type HeuteKarte = 'bilanz' | 'vorschlaege' | 'wasser' | 'mahlzeiten' | 'alkohol' | 'fasten'
 export const HEUTE_KARTEN: { id: HeuteKarte; name: string }[] = [
   { id: 'bilanz', name: 'Kalorien & Makros' },
   { id: 'vorschlaege', name: 'Vorschläge' },
+  { id: 'fasten', name: 'Fasten-Uhr' },
   { id: 'mahlzeiten', name: 'Mahlzeiten' },
   { id: 'wasser', name: 'Wasser' },
   { id: 'alkohol', name: 'Alkohol & Koffein' },
@@ -198,6 +210,12 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   serie_zeigen: true,
   letzte_sicherung: 0,
   einfuehrung_fertig: false,
+  zielgewicht_kg: 0,
+  bereich_an: true,
+  bereich_von: 2800,
+  bereich_bis: 3200,
+  fasten_stunden: 16,
+  wasser_eigen: false,
 }
 
 /** Gruppen für „Auf Standard zurücksetzen“ in den Einstellungen */
@@ -305,7 +323,8 @@ db.version(5).stores({
 export const fotoIdsVon = (e: Pick<Eintrag, 'fotoId' | 'fotoIds'>): number[] =>
   e.fotoIds?.length ? e.fotoIds : e.fotoId ? [e.fotoId] : []
 
-export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
+/** `zaehlen: false` beim Bearbeiten: Werte aktualisieren, aber nicht als „nochmal gegessen“ zählen */
+export async function favoritMerken(e: Omit<Eintrag, 'id'>, { zaehlen = true } = {}) {
   const schluessel = norm(e.name)
   if (!schluessel || e.kcal <= 0) return
   const menge = e.ml ?? e.gramm ?? 100
@@ -314,7 +333,7 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>) {
     await db.favoriten.put({
       ...(alt?.id !== undefined ? { id: alt.id } : {}), schluessel, name: e.name, menge, einheit: e.ml ? 'ml' : 'g',
       kcal: e.kcal, eiweiss_g: e.eiweiss_g, kohlenhydrate_g: e.kohlenhydrate_g, fett_g: e.fett_g,
-      typ: e.typ, anzahl: (alt?.anzahl ?? 0) + 1, zuletzt: Date.now(),
+      typ: e.typ, anzahl: alt ? alt.anzahl + (zaehlen ? 1 : 0) : 1, zuletzt: zaehlen || !alt ? Date.now() : alt.zuletzt,
       mikro: eintragMikro(e),
     })
   })
@@ -350,7 +369,19 @@ export function datumKey(d: Date | number = new Date()): string {
 
 export async function ladeEinstellungen(): Promise<Einstellungen> {
   // ältere Versionen ohne Profil-Felder mit Standardwerten auffüllen
-  return { ...STANDARD_EINSTELLUNGEN, ...(await db.einstellungen.get('main')) }
+  const e = { ...STANDARD_EINSTELLUNGEN, ...(await db.einstellungen.get('main')) }
+  return { ...e, heute_karten: kartenErgaenzen(e.heute_karten) }
+}
+
+/** Neue Karten aus Updates in die gespeicherte Reihenfolge einsortieren (hinter ihren üblichen Vorgänger) */
+export function kartenErgaenzen(karten: Einstellungen['heute_karten']): Einstellungen['heute_karten'] {
+  const aus = [...karten]
+  HEUTE_KARTEN.forEach((k, i) => {
+    if (aus.some((x) => x.id === k.id)) return
+    const vor = i ? aus.findIndex((x) => x.id === HEUTE_KARTEN[i - 1].id) : -1
+    aus.splice(vor + 1, 0, STANDARD_EINSTELLUNGEN.heute_karten[i])
+  })
+  return aus
 }
 
 /** Wasser-Eintrag erkennen (0 kcal, Wasser-Lebensmittel) */

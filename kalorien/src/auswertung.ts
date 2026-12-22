@@ -1,6 +1,6 @@
 // Kleine Auswertungen über alle Einträge
 import { db, datumKey, summe, type Eintrag, type Einstellungen, type Gewicht } from './db'
-import { berechneBedarf, profilVollstaendig, ZIELE } from './bedarf'
+import { berechneBedarf, profilVollstaendig, zielDelta } from './bedarf'
 import { tagVerschieben, zuDatum } from './ui/format'
 
 /** Tage in Folge mit mindestens einem Eintrag (bis heute; ist heute noch leer, zählt ab gestern) */
@@ -83,7 +83,7 @@ export function gewichtTrend(werte: Gewicht[]): { datum: string; kg: number; tre
 
 /** Neue Tagesziele aus dem echten Verbrauch (Ziel-Plus/Minus bleibt, nie unter Grundumsatz) */
 export function zieleAusVerbrauch(e: Einstellungen, verbrauch: number) {
-  const delta = ZIELE.find((z) => z.wert === e.ziel)?.kcal ?? 0
+  const delta = zielDelta(e)
   const b = profilVollstaendig(e) ? berechneBedarf(e) : undefined
   const kcal = Math.round(Math.max(b?.grundumsatz ?? 1200, verbrauch + delta) / 10) * 10
   const eiweiss = b?.eiweiss_g ?? e.eiweiss_ziel_g

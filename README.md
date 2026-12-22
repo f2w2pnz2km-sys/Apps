@@ -10,10 +10,10 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 
 | Bereich | Inhalt |
 |---|---|
-| Heute | Ring mit übrigen kcal, Makro-Balken, bis zu 2 Vorschläge passend zur Uhrzeit, Mahlzeiten, Wasser. Höchstens ein Hinweis gleichzeitig. Links/rechts wischen = Tag wechseln, Tipp aufs Datum = Kalender, ⋯ = Tag vollständig / Notiz / kopieren |
-| Erfassen | Vorschläge („Passt gerade“, Vorlagen), Foto-Scan im Vollbild, Barcode mit Live-Kamera, Suche (verzeiht Tippfehler), **Claude fragen mit Bild** / **ohne Infos**, Mahlzeit-Korb mit „Eintragen“ (direkt) oder „Prüfen“ |
-| Verlauf | Woche / Monat / 3 Monate, Vergleich zum Zeitraum davor, Gewichtstrend, Tage „vollständig“ markieren, Tagesnotiz |
-| Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Makros, Wasser, BMI, Gewichtsverlauf |
+| Heute | Ring mit gegessenen kcal und Kalorienbereich (Standard 2.800–3.200, ohne „drüber/drunter“), Makro-Balken, bis zu 2 Vorschläge passend zur Uhrzeit, Mahlzeiten, Wasser, kleine Fasten-Uhr. Höchstens ein Hinweis gleichzeitig. Links/rechts wischen = Tag wechseln, Tipp aufs Datum = Kalender, ⋯ = Tag vollständig / Notiz / kopieren |
+| Erfassen | Vorschläge („Passt gerade“, Vorlagen), Foto-Scan im Vollbild, Barcode mit Live-Kamera, Suche (verzeiht Tippfehler), **Claude fragen mit Bild** / **ohne Infos**, Mahlzeit-Korb mit „Eintragen“ (direkt) oder „Prüfen“. Unbekannter Barcode → selbst anlegen und merken |
+| Verlauf | Woche / Monat / 3 Monate, Vergleich zum Zeitraum davor, Gewichtstrend, Nährstoff-Bericht (was fehlt, was ist zu viel), Essmuster, Tage „vollständig“ markieren, Tagesnotiz |
+| Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Zielgewicht mit Datum, Kalorienbereich, Wochen-Budget, Makros, Wasser, BMI, Gewichtsverlauf, Wiegungen ändern/löschen |
 | Mehr | Gruppierte Liste wie die iPhone-Einstellungen mit Suche: Darstellung (Hell/Dunkel, Akzentfarbe, Schrift, Animationen, Startseite, Karten auf „Heute“, Wochenstart), Erfassen & Scan, Claude (Dauer-Hinweise, Vorschau, eigene API), Trinken (Gläser), Erinnerungen, gelernte/eigene Lebensmittel, Vorlagen, Daten & Sicherung, Hilfe |
 | Nährstoffe | Karte mit kcal/Makros antippen → Makros + 18 Mikronährstoffe mit Tagesziel (DGE) und „woher kam's“ |
 | Extras | Serie (abschaltbar), „Wie am Vortag“, Vorlagen, Mahlzeit/Tag kopieren, echter Verbrauch aus Gewicht + Essen, Profil per Link |
@@ -43,6 +43,8 @@ die App selbst. Das alte Format (eine Mahlzeit mit Summen) bleibt lesbar. Bei me
 
 Code: `kalorien/src/erkennung/` (`lebensmittel.ts` Datenbank, `text.ts` Text-Erkenner, `foto.ts` Download/Modell, `fotoKern.ts` Erkennung + Leuchten,
 `fotoWorker.ts`/`scan.ts` Web Worker mit Rückfall, `barcode.ts`), `claudeApp.ts` (Vorlagen + Antwort lesen), `entwurf.ts` (angefangene Mahlzeit).
+
+Bereich und Tagesziel rechnet nur `tagesziel.ts`; `fasten.ts`, `prognose.ts` und `naehrstoffBericht.ts` sind reine Rechenmodule mit Unit-Tests.
 
 ### Tests
 

@@ -74,7 +74,7 @@ export default function MengenBlatt({ lm, start, zu, hinzu, ersetzen, knopf, dir
           </label>
           <label>
             <span className="klein">Menge in {e}</span>
-            <ZahlFeld wert={gramm} stellen={0} setWert={(g) => setGramm(g)} aria-label={`Menge in ${e}`} />
+            <ZahlFeld wert={gramm} stellen={0} setWert={(g) => { setGramm(g); if (g > 0) setBasis(g / (anzahl || 1)) }} aria-label={`Menge in ${e}`} />
           </label>
         </div>
 

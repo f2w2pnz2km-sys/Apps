@@ -282,7 +282,9 @@ const titel = (p) => p.locator('.tag-titel h1').innerText()
   })
   // Löschen und zurückholen
   const vorher = (await tabelle(p, 'eintraege')).length
-  const z = p.locator('.wisch-zeile').first(); const bz = await z.boundingBox()
+  const z = p.locator('.wisch-zeile').first()
+  await z.evaluate((x) => x.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300)
+  const bz = await z.boundingBox()
   await wischen(p, bz.x + bz.width * 0.7, bz.y + bz.height / 2, -bz.width * 0.55)
   await p.getByRole('button', { name: 'Rückgängig' }).click(); await p.waitForTimeout(300)
   pruefe((await tabelle(p, 'eintraege')).length === vorher, 'Gelöschter Eintrag zurückgeholt')

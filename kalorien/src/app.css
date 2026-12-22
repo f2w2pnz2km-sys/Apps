@@ -318,3 +318,24 @@ button:active:not(:disabled), .btn:active, .lzeile:active { transform: scale(.97
   .tipp { padding: 10px 14px; font-size: .9rem; }
   .kopf-zeile { margin-bottom: 8px; }
 }
+
+/* ── Fasten-Uhr, Kalorienbereich, Prognose, Bericht ── */
+.fasten-karte { display: block; width: 100%; min-height: 44px; text-align: left; color: var(--text); font-weight: 500; font-size: .92rem; padding: 10px 16px; }
+.fasten-zeile { display: flex; align-items: center; gap: 8px; }
+.fasten-zeile svg { color: var(--akzent); flex: none; }
+.fasten-zeit { flex: 1; min-width: 0; }
+.fasten-karte .balken-bahn { display: block; height: 4px; margin-top: 8px; }
+.fasten-karte .balken-fuell { display: block; height: 100%; }
+.ring-fg.gut { stroke: var(--gruen); }
+.ring-label.gut { fill: var(--gruen); }
+.balken.gut { fill: var(--gruen); }
+.bereich-band { fill: var(--gruen); opacity: .16; }
+.prognose { background: var(--akzent-weich); border-radius: var(--radius-klein); padding: 12px 14px; margin: 0 0 12px; }
+.prognose .balken-bahn { margin: 8px 0; }
+.bericht-zeile { padding: 10px 0; border-top: 1px solid var(--linie); }
+.bericht-zeile:first-of-type { border-top: 0; }
+.bericht-zeile .zeile-flex { margin-bottom: 6px; }
+.alt-foto { position: relative; display: flex; flex: none; }
+.alt-foto:has(.foto-gross) { flex: 1; }
+.alt-foto .foto-daumen-weg { top: 6px; right: 6px; }
+.top-zeile.muster-zeile { grid-template-columns: 1fr auto; }

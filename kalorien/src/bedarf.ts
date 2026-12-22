@@ -16,6 +16,11 @@ export const ZIELE: { wert: Ziel; titel: string; text: string; kcal: number }[] 
   { wert: 'zunehmen', titel: 'Zunehmen', text: '+300 kcal/Tag, langsamer Aufbau', kcal: 300 },
 ]
 
+/** kcal pro Tag, die das Ziel vom Verbrauch abzieht bzw. dazugibt */
+export function zielDelta(p: { ziel: Ziel }): number {
+  return ZIELE.find((z) => z.wert === p.ziel)?.kcal ?? 0
+}
+
 export function alter(geburtsdatum: string, heute = new Date()): number {
   const [y, m, d] = geburtsdatum.split('-').map(Number)
   if (!y || !m || !d) return 0
@@ -48,7 +53,7 @@ export function berechneBedarf(p: {
   const kg = p.gewicht_kg
   const grund = 10 * kg + 6.25 * p.groesse_cm - 5 * a + (p.geschlecht === 'w' ? -161 : 5)
   const gesamt = grund * p.aktivitaet
-  const delta = ZIELE.find((z) => z.wert === p.ziel)?.kcal ?? 0
+  const delta = zielDelta(p)
   // nie unter den Grundumsatz gehen
   const kcal = Math.max(Math.round(grund), Math.round((gesamt + delta) / 10) * 10)
   // Eiweiß 1,8 g/kg (beim Abnehmen 2,0 g/kg), Fett 30 % der Energie, Rest Kohlenhydrate
@@ -75,5 +80,5 @@ export function berechneBedarf(p: {
 export function mitBerechnetenZielen(e: Einstellungen): Einstellungen {
   if (!e.ziele_auto || !profilVollstaendig(e)) return e
   const b = berechneBedarf(e)
-  return { ...e, kcal_ziel: b.kcal, eiweiss_ziel_g: b.eiweiss_g, kohlenhydrate_ziel_g: b.kohlenhydrate_g, fett_ziel_g: b.fett_g, wasser_ziel_ml: b.wasser_ml }
+  return { ...e, kcal_ziel: b.kcal, eiweiss_ziel_g: b.eiweiss_g, kohlenhydrate_ziel_g: b.kohlenhydrate_g, fett_ziel_g: b.fett_g, wasser_ziel_ml: e.wasser_eigen ? e.wasser_ziel_ml : b.wasser_ml }
 }

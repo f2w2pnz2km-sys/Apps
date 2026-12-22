@@ -7,6 +7,8 @@ import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
 import NaehrstoffBlatt from './NaehrstoffBlatt'
+import FastenKarte from './FastenKarte'
+import { bereich, zielFuerTag, type Bereich } from '../tagesziel'
 import { tagMikro } from '../mikroTag'
 import { NS_NACH_KEY, tagesziel, type MikroKey } from '../mikro'
 import AlkoholZeile from '../ui/AlkoholZeile'
@@ -25,6 +27,28 @@ import { sicherungSpeichern } from '../sicherung'
 
 const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
 const SICHERUNG_TAGE = 14
+
+/** Ring mit Kalorienbereich: zeigt nur, was gegessen wurde – im Bereich grün, nie rot */
+function BereichRing({ gegessen, b }: { gegessen: number; b: Bereich }) {
+  const u = 2 * Math.PI * 74
+  const anteil = Math.min(1, gegessen / b.von)
+  const drin = gegessen >= b.von && gegessen <= b.bis
+  return (
+    <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${fmt(gegessen)} kcal gegessen${drin ? ', in deinem Bereich' : ''}`}>
+      <defs>
+        <linearGradient id="ring-verlauf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" className="ring-verlauf-1" />
+          <stop offset="1" className="ring-verlauf-2" />
+        </linearGradient>
+      </defs>
+      <circle cx="86" cy="86" r={74} className="ring-bg" strokeWidth="14" />
+      <circle cx="86" cy="86" r={74} className={drin ? 'ring-fg gut' : 'ring-fg'} strokeWidth="14" style={{ opacity: anteil > 0 ? 1 : 0 }}
+        strokeDasharray={`${anteil * u} ${u}`} transform="rotate(-90 86 86)" />
+      <text x="86" y="86" textAnchor="middle" className="ring-zahl">{fmt(gegessen)}</text>
+      <text x="86" y="108" textAnchor="middle" className={drin ? 'ring-label gut' : 'ring-label'}>{drin ? 'im Bereich ✓' : 'kcal gegessen'}</text>
+    </svg>
+  )
+}
 
 function Ring({ gegessen, ziel }: { gegessen: number; ziel: number }) {
   const r = 74
@@ -116,15 +140,13 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
     )
   }
   const s = summe(eintraege)
-  // Wochen-Budget: was an den Vortagen übrig blieb oder zu viel war, verteilt sich auf die restlichen Tage
-  const tagNr = Math.round((new Date(tag).getTime() - new Date(woStart).getTime()) / 864e5)
+  const tz = zielFuerTag(ziel, tag, woStart, wocheVorher)
+  const ber = bereich(ziel)
   const wocheGegessen = summe(wocheVorher).kcal
   const wochenZiel = ziel.kcal_ziel * 7
-  const tagZiel = ziel.wochen_budget
-    ? Math.round(Math.min(ziel.kcal_ziel * 1.3, Math.max(ziel.kcal_ziel * 0.7, (wochenZiel - wocheGegessen) / (7 - tagNr))) / 10) * 10
-    : ziel.kcal_ziel
+  const tagZiel = tz.kcal
   const rest = Math.round(tagZiel - s.kcal)
-  const neueZiele = istHeute && !checkinWeg ? checkinFaellig(ziel, echt) : undefined
+  const neueZiele = istHeute && !checkinWeg && !ber ? checkinFaellig(ziel, echt) : undefined
   const eiweissRest = Math.round(ziel.eiweiss_ziel_g - s.eiweiss_g)
   const wasserMl = (wasser?.ml ?? 0) + eintraege.filter(istWasserEintrag).reduce((a, e) => a + (e.ml ?? 0), 0)
   const getraenkeMl = eintraege.reduce((a, e) => a + (e.ml ?? 0), 0)
@@ -148,16 +170,21 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
 
   // Ein Satz, der sagt, was als Nächstes zählt (freundlich, ohne Druck)
   let tipp: { text: string; warn?: boolean } | undefined
-  if (!istHeute) {
+  if (ber && eintraege.length) {
+    const eiweiss = eiweissRest <= 0 ? 'Eiweiß geschafft' : `Eiweiß ${Math.round(s.eiweiss_g)} von ${ziel.eiweiss_ziel_g} g`
+    tipp = { text: s.kcal >= ber.von && s.kcal <= ber.bis ? `Stark, genau in deinem Bereich. ${eiweiss}.`
+      : s.kcal < ber.von ? (istHeute ? `Läuft. ${eiweiss}.` : `${fmt(s.kcal)} kcal eingetragen. ${eiweiss}.`)
+        : `Gut gegessen${istHeute ? ' heute' : ''}. ${eiweiss}.` }
+  } else if (!istHeute) {
     tipp = eintraege.length
       ? { text: `Bilanz: ${fmt(s.kcal)} von ${fmt(tagZiel)} kcal (${rest >= 0 ? `${fmt(rest)} unter` : `${fmt(-rest)} über`} dem Ziel).` }
       : { text: 'An diesem Tag ist nichts eingetragen. Über das + bei einer Mahlzeit kannst du nachtragen.' }
   } else if (!eintraege.length) {
-    tipp = { text: `Dein Ziel heute: ${fmt(tagZiel)} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten: Gabel = Essen erfassen, Glas = Trinken.` }
+    tipp = { text: `Dein ${ber ? `Bereich heute: ${fmt(ber.von)} bis ${fmt(ber.bis)}` : `Ziel heute: ${fmt(tagZiel)}`} kcal und ${ziel.eiweiss_ziel_g} g Eiweiß. Unten: Gabel = Essen erfassen, Glas = Trinken.` }
   } else if (rest < 0) {
     tipp = { text: `${fmt(-rest)} kcal über dem Ziel. Kein Problem – über die Woche zählt der Schnitt.` }
   } else if (eiweissRest > 25) {
-    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Beim Eiweiß fehlen ${eiweissRest} g – z. B. Skyr, Quark, Hähnchen oder Eier.` }
+    tipp = { text: `Noch ${fmt(rest)} kcal übrig. Beim Eiweiß fehlen ${eiweissRest} g.` }
   } else {
     tipp = { text: `Noch ${fmt(rest)} kcal übrig. Eiweiß ist ${eiweissRest <= 0 ? 'geschafft' : 'fast geschafft'}.` }
   }
@@ -203,24 +230,24 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
         onClick={() => setNaehrOffen(true)} onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && setNaehrOffen(true)}>
         <div className="bilanz">
           <div className="bilanz-seite">
-            <div className="klein">Gegessen</div>
-            <div className="kpi-wert">{fmt(s.kcal)}</div>
+            <div className="klein">{ber ? 'Von' : 'Gegessen'}</div>
+            <div className="kpi-wert">{fmt(ber ? ber.von : s.kcal)}</div>
           </div>
-          <Ring gegessen={s.kcal} ziel={tagZiel} />
+          {ber ? <BereichRing gegessen={s.kcal} b={ber} /> : <Ring gegessen={s.kcal} ziel={tagZiel} />}
           <div className="bilanz-seite">
-            <div className="klein">Ziel</div>
-            <div className="kpi-wert">{fmt(tagZiel)}</div>
+            <div className="klein">{ber ? 'Bis' : 'Ziel'}</div>
+            <div className="kpi-wert">{fmt(ber ? ber.bis : tagZiel)}</div>
           </div>
         </div>
         <div className="makros">
           <Makro label="Eiweiß" wert={s.eiweiss_g} ziel={ziel.eiweiss_ziel_g} farbe="var(--eiweiss)" />
-          <Makro label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={ziel.kohlenhydrate_ziel_g} farbe="var(--kh)" />
+          <Makro label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={tz.kohlenhydrate_g} farbe="var(--kh)" />
           <Makro label="Fett" wert={s.fett_g} ziel={ziel.fett_ziel_g} farbe="var(--fett)" />
         </div>
-        {ziel.wochen_budget && (
+        {ziel.wochen_budget && !ber && (
           <div className="woche-zeile">
             <span>Woche: <b>{fmt(wocheGegessen + s.kcal)}</b> von {fmt(wochenZiel)} kcal</span>
-            <span>{tagZiel > ziel.kcal_ziel ? `+${fmt(tagZiel - ziel.kcal_ziel)} heute extra` : tagZiel < ziel.kcal_ziel ? `${fmt(tagZiel - ziel.kcal_ziel)} zum Ausgleich` : 'genau im Plan'}</span>
+            <span>{tz.ausgleich > 0 ? `+${fmt(tz.ausgleich)} heute extra` : tz.ausgleich < 0 ? `−${fmt(-tz.ausgleich)} zum Ausgleich` : 'genau im Plan'}{tz.leereTage ? ` · ${tz.leereTage} ${tz.leereTage === 1 ? 'Tag' : 'Tage'} ohne Eintrag neutral` : ''}</span>
           </div>
         )}
         <div className="mikro-vorschau">
@@ -274,7 +301,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
               <div className="mahlzeit-kopf">
                 <div>
                   <h3>{typ}{jetzt && !liste.length && <span className="jetzt-marke">jetzt</span>}</h3>
-                  <div className="klein">{trinken ? `${fmt(getrunken / 1000, 2)} l getrunken · ${fmt(k)} kcal` : liste.length ? `${fmt(k)} kcal` : 'Noch nichts eingetragen'}</div>
+                  <div className="klein">{trinken ? `${fmt(getrunken / 1000, 2)} l getrunken · ${fmt(k)} kcal` : liste.length ? `${fmt(k)} kcal · ${Math.round(summe(liste).eiweiss_g)} g Eiweiß` : 'Noch nichts eingetragen'}</div>
                 </div>
                 <div className="mahlzeit-knoepfe">
                   {liste.length > 0 && <button className="geist rund" aria-label={`Menü ${typ}`} onClick={() => mahlzeitMenue(typ, liste)}><Icon name="menue" size={20} /></button>}
@@ -324,6 +351,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
       </div>
     ),
     alkohol: <AlkoholZeile key="alkohol" tag={tag} />,
+    fasten: istHeute ? <FastenKarte key="fasten" e={ziel} /> : null,
   }
 
   return (
@@ -371,7 +399,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
             <div className="klein">{Number.isFinite(tageSeitSicherung) ? `Letzte Sicherung vor ${Math.floor(tageSeitSicherung)} Tagen.` : 'Noch keine Sicherung gemacht.'} Eine Datei in „Dateien“ oder iCloud schützt deine Einträge.</div>
           </div>
           <div className="knoepfe-senkrecht">
-            <button onClick={() => sicherungSpeichern(true).then(() => toast('Sicherung gespeichert'))}>Sichern</button>
+            <button onClick={() => sicherungSpeichern(true).then((ok) => ok && toast('Sicherung gespeichert'))}>Sichern</button>
             <button className="geist" onClick={() => { localStorage.setItem('snapkcal-sicherung-spaeter', String(Date.now() + 3 * 864e5)); setSicherungWeg(true) }}>Später</button>
           </div>
         </div>
@@ -402,7 +430,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
 
       {ziel.heute_karten.filter((k) => k.an).map((k) => karten[k.id])}
 
-      {naehrOffen && <NaehrstoffBlatt tag={tag} eintraege={eintraege} ziel={ziel} kcalZiel={tagZiel} zu={() => setNaehrOffen(false)} />}
+      {naehrOffen && <NaehrstoffBlatt tag={tag} eintraege={eintraege} ziel={{ ...ziel, kohlenhydrate_ziel_g: tz.kohlenhydrate_g }} kcalZiel={ber ? ber.bis : tagZiel} bereich={ber} zu={() => setNaehrOffen(false)} />}
       {kalender && (
         <Kalender
           tag={kalender.zweck === 'tag' ? tag : heute}

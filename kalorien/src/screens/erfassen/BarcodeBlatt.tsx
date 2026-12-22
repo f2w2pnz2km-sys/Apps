@@ -2,17 +2,23 @@
 import { useEffect, useRef, useState } from 'react'
 import Blatt from '../../ui/Blatt'
 import Icon from '../../ui/Icon'
-import { barcodeAusFoto, barcodeAusVideo, produktLaden } from '../../erkennung/barcode'
+import { barcodeAusFoto, barcodeAusVideo, produktLaden, ProduktUnbekannt } from '../../erkennung/barcode'
 import type { Lebensmittel } from '../../erkennung/lebensmittel'
 import { fehlerText } from '../../ui/toast'
 import { useOnline } from '../../ui/online'
 
-export default function BarcodeBlatt({ gefunden, zu }: { gefunden: (lm: Lebensmittel) => void; zu: () => void }) {
+export default function BarcodeBlatt({ gefunden, zu, anlegen }: {
+  gefunden: (lm: Lebensmittel) => void
+  zu: () => void
+  /** Produkt unbekannt → selbst anlegen und zum Barcode merken */
+  anlegen: (code: string) => void
+}) {
   const video = useRef<HTMLVideoElement>(null)
   const [kamera, setKamera] = useState<'startet' | 'an' | 'aus'>('startet')
   const [fehler, setFehler] = useState<string>()
   const [code, setCode] = useState('')
   const [laedt, setLaedt] = useState(false)
+  const [unbekannt, setUnbekannt] = useState<string>()
   const online = useOnline()
   const fertig = useRef(false)
 
@@ -20,6 +26,7 @@ export default function BarcodeBlatt({ gefunden, zu }: { gefunden: (lm: Lebensmi
     if (laedt) return
     setLaedt(true)
     setFehler(undefined)
+    setUnbekannt(undefined)
     try {
       const lm = await produktLaden(c)
       fertig.current = true
@@ -28,6 +35,7 @@ export default function BarcodeBlatt({ gefunden, zu }: { gefunden: (lm: Lebensmi
     } catch (e) {
       setFehler(`${c}: ${fehlerText(e)}`)
       setCode(c)
+      if (e instanceof ProduktUnbekannt) setUnbekannt(c.replace(/\D/g, ''))
     } finally {
       setLaedt(false)
     }
@@ -99,6 +107,9 @@ export default function BarcodeBlatt({ gefunden, zu }: { gefunden: (lm: Lebensmi
         {laedt && <div className="barcode-info">Suche Produkt …</div>}
       </div>
       {fehler && <p className="fehler">{fehler}</p>}
+      {unbekannt && (
+        <button className="gross" style={{ marginBottom: 10 }} onClick={() => anlegen(unbekannt)}><Icon name="plus" size={20} /> Selbst anlegen und merken</button>
+      )}
       <label className="btn sekundaer voll">
         <Icon name="kamera" size={18} /> Barcode fotografieren
         <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { ausFoto(e.target.files?.[0]); e.target.value = '' }} />

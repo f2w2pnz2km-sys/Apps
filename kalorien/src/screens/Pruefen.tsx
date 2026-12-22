@@ -119,6 +119,7 @@ export default function Pruefen(props: Props) {
   const [plus, setPlus] = useState('')
   const [antwort, setAntwort] = useState('')
   const [neueFotos, setNeueFotos] = useState<Blob[]>([])
+  const [fotosWeg, setFotosWeg] = useState<number[]>([])
   const [kompOffen, setKompOffen] = useState<number>()
   const [fehler, setFehler] = useState<string>()
   const favs = useLiveQuery(() => db.favoriten.toArray(), [])
@@ -145,7 +146,7 @@ export default function Pruefen(props: Props) {
   if (!e) return <section><div className="platzhalter" style={{ height: 360 }} /></section>
 
   const fotos = [...(e.fotos ?? []), ...neueFotos]
-  const alteFotoIds = original ? fotoIdsVon(original) : []
+  const alteFotoIds = original ? fotoIdsVon(original).filter((id) => !fotosWeg.includes(id)) : []
 
   const setze = <K extends keyof Entwurf>(k: K, v: Entwurf[K]) => {
     setE({ ...e, [k]: v })
@@ -235,10 +236,11 @@ export default function Pruefen(props: Props) {
         const korrigiert = original.korrigiert || geaendert
         const ids = [...alteFotoIds]
         await db.transaction('rw', db.eintraege, db.fotos, async () => {
+          if (fotosWeg.length) await db.fotos.bulkDelete(fotosWeg)
           for (const blob of neueFotos) ids.push((await db.fotos.add({ blob })) as number)
           await db.eintraege.update(original.id!, { ...daten, datum: datumKey(zp), korrigiert, fotoId: ids[0], fotoIds: ids.length ? ids : undefined })
         })
-        await favoritMerken({ ...daten, datum: datumKey(zp), korrigiert })
+        await favoritMerken({ ...daten, datum: datumKey(zp), korrigiert }, { zaehlen: false })
       } else {
         await eintragNeu({ ...daten, fotos: e!.fotos, korrigiert: e!.quelle !== 'manuell' && geaendert })
         await entwurfLoeschen()
@@ -288,7 +290,15 @@ export default function Pruefen(props: Props) {
       <div className="karte">
         {(fotos.length > 0 || alteFotoIds.length > 0) && (
           <div className="pruefen-fotos" data-kein-wischen>
-            {alteFotoIds.map((id) => <FotoBild key={id} fotoId={id} className={alteFotoIds.length + fotos.length === 1 ? 'foto-gross' : 'foto-mittel'} />)}
+            {alteFotoIds.map((id) => (
+              <span key={id} className="alt-foto">
+                <FotoBild fotoId={id} className={alteFotoIds.length + fotos.length === 1 ? 'foto-gross' : 'foto-mittel'} />
+                <button className="foto-daumen-weg" aria-label="Foto entfernen" onClick={() => {
+                  setFotosWeg((w) => [...w, id])
+                  toastRueckgaengig('Foto wird beim Speichern entfernt', () => setFotosWeg((w) => w.filter((x) => x !== id)))
+                }}><Icon name="x" size={14} /></button>
+              </span>
+            ))}
             {fotos.length === 1 && !alteFotoIds.length
               ? <FotoGross blob={fotos[0]} />
               : fotos.map((b, i) => <Daumen key={i} blob={b} weg={() => {

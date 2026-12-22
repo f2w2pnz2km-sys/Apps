@@ -61,6 +61,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   const [geladen, setGeladen] = useState(false)
   const [auswahl, setAuswahl] = useState<{ lm: Lebensmittel; quelle: Quelle; index?: number; g?: number }>()
   const [eigenesOffen, setEigenesOffen] = useState<string>()
+  const [neuerCode, setNeuerCode] = useState<string>()
   const [schnellOffen, setSchnellOffen] = useState(false)
   const [rezeptOffen, setRezeptOffen] = useState(false)
   const [barcodeOffen, setBarcodeOffen] = useState(false)
@@ -432,13 +433,15 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
         />
       )}
       {barcodeOffen && (
-        <BarcodeBlatt zu={() => setBarcodeOffen(false)} gefunden={(lm) => { setBarcodeOffen(false); setAuswahl({ lm, quelle: 'Barcode' }) }} />
+        <BarcodeBlatt zu={() => setBarcodeOffen(false)} gefunden={(lm) => { setBarcodeOffen(false); setAuswahl({ lm, quelle: 'Barcode' }) }}
+          anlegen={(code) => { setBarcodeOffen(false); setNeuerCode(code); setEigenesOffen('') }} />
       )}
       {eigenesOffen !== undefined && (
         <EigenesBlatt
           name={eigenesOffen}
-          zu={() => setEigenesOffen(undefined)}
-          gespeichert={(lm) => { setEigenesOffen(undefined); setAuswahl({ lm, quelle: 'manuell' }) }}
+          barcode={neuerCode}
+          zu={() => { setEigenesOffen(undefined); setNeuerCode(undefined) }}
+          gespeichert={(lm) => { setEigenesOffen(undefined); setNeuerCode(undefined); setAuswahl({ lm, quelle: 'manuell' }) }}
         />
       )}
       {rezeptOffen && (

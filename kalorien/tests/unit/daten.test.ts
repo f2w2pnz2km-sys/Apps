@@ -35,6 +35,8 @@ describe('Migration auf Version 5', () => {
     expect(s.glaeser.length).toBeGreaterThan(0)
     // neue Tabellen gibt es
     expect(await db.vorlagen.count()).toBe(0)
+    // neue Einstellungen bekommen Standardwerte
+    expect(s).toMatchObject({ zielgewicht_kg: 0, wasser_eigen: false, bereich_an: true, bereich_von: 2800, bereich_bis: 3200 })
   })
 })
 

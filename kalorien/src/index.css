@@ -29,6 +29,7 @@
   --akzent-text: #ffffff;
   --akzent-weich: rgb(167 139 250 / 16%);
   --warn: #fb923c;
+  --gruen: #4ade80;
   --warn-weich: rgb(251 146 60 / 15%);
   --gefahr: #f87171;
   --wasser: #22d3ee;
@@ -58,6 +59,7 @@
     --akzent: #7c3aed;
     --akzent-weich: rgb(124 58 237 / 12%);
     --warn: #ea580c;
+    --gruen: #16a34a;
     --warn-weich: rgb(234 88 12 / 12%);
     --gefahr: #dc2626;
     --wasser: #0891b2;
@@ -85,6 +87,7 @@
   --akzent: #7c3aed;
   --akzent-weich: rgb(124 58 237 / 12%);
   --warn: #ea580c;
+    --gruen: #16a34a;
   --warn-weich: rgb(234 88 12 / 12%);
   --gefahr: #dc2626;
   --wasser: #0891b2;

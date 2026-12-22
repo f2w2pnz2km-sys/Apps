@@ -20,6 +20,8 @@ Besonders unsicher und zuerst zu prüfen:
 6. **Tastatur verdeckt Knöpfe (Punkt 45):** Korb und Scan-Fuß sind `position: fixed`. iOS schiebt den Inhalt normalerweise hoch – nicht geprüft.
 7. **Zurück-Geste:** In der Home-Bildschirm-App hat iOS keine Browser-Zurück-Geste. Die History-Logik (`ui/ebenen.ts`) wirkt dort
    nur über die Zurück-Knöpfe in der App; in Safari und auf Android über die System-Geste.
+8. **Sicherung über das Teilen-Menü:** In der Home-Bildschirm-App öffnet „Sichern“ jetzt das Teilen-Menü („In Dateien sichern“) statt eines
+   Downloads. Bei großen Sicherungen mit Fotos kann iOS das Teilen ablehnen (Tipp zu lange her), dann folgt der normale Download.
 
 ## Teilweise erledigt
 
@@ -33,9 +35,18 @@ Besonders unsicher und zuerst zu prüfen:
 - **Entwurf-Fotos in Erfassen** löschen (× am Vorschaubild) hat kein „Rückgängig“ (Foto ist nur noch nicht gespeichert).
 - **Lint:** 3 alte Warnungen `set-state-in-effect` (`ui/blobUrl.ts`, `ui/ZahlFeld.tsx`, `screens/Ziele.tsx`) bewusst gelassen.
 
+## Vom Nutzer abgelehnt (nicht wieder vorschlagen)
+
+- Essens-Vorschläge für die restlichen Kalorien („Was passt noch?“, „Gut dafür: …“).
+- Anzeige „so viel drüber / drunter“ – stattdessen Kalorienbereich.
+
 ## Ideen für später
 
-- Leuchten verfeinern: 5×5-Raster nur dort rechnen, wo das grobe Leuchten schon etwas zeigt (spart Zeit auf dem Handy).
 - Vorlagen direkt in Erfassen anlegen (heute: auf „Heute“ über ⋯ beim Mahlzeit-Kopf).
+- Leuchten verfeinern: 5×5-Raster nur dort rechnen, wo das grobe Leuchten schon etwas zeigt (spart Zeit auf dem Handy).
+- Tagesende nach Mitternacht einstellbar (Schichtarbeit): Snack um 1 Uhr zählt noch zum Vortag.
+- Tage im Voraus planen (heute bewusst keine Zukunft).
+- Ziel-Verlauf: Verlauf bewertet alte Tage immer mit dem heutigen Ziel.
+- Nährwerttabelle abfotografieren und auslesen.
 - Einträge per Drag & Drop zwischen Mahlzeiten verschieben (heute: lange drücken → „Andere Mahlzeit“).
 - Karten-Reihenfolge auf „Heute“ per Ziehen statt Pfeilen.

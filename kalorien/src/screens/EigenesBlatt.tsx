@@ -10,9 +10,11 @@ import { NAEHRSTOFFE, mikroLeer, type Mikro } from '../mikro'
 import Blatt from '../ui/Blatt'
 
 /** Eigenes Lebensmittel anlegen (Werte von der Packung) – oder Schnelleintrag (nur kcal) */
-export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: {
+export default function EigenesBlatt({ name: start, schnell, barcode, zu, gespeichert }: {
   name: string
   schnell?: boolean
+  /** beim Speichern mit diesem Barcode verknüpfen */
+  barcode?: string
   zu: () => void
   gespeichert: (lm: Lebensmittel) => void
 }) {
@@ -53,9 +55,17 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
       mikro: mikroLeer(mikro) ? alt?.mikro : mikro,
     }
     const id = await db.eigene.put(eintrag)
-    toast(alt ? `„${n}“ aktualisiert` : `„${n}“ gespeichert`)
-    gespeichert(eigenesAlsLebensmittel({ ...eintrag, id: id as number }))
+    const lm = eigenesAlsLebensmittel({ ...eintrag, id: id as number })
+    if (barcode) await db.produkte.put({ code: barcode, lm, zuletzt: Date.now() })
+    toast(alt ? `„${n}“ aktualisiert` : barcode ? `„${n}“ gespeichert – der Barcode ist gemerkt` : `„${n}“ gespeichert`)
+    gespeichert(lm)
   }
+
+  // Tippfehler abfangen: Passen Kalorien und Makros zusammen?
+  const ausMakros = e * 4 + kh * 4 + f * 9
+  const zweifel = !kcal || !ausMakros ? undefined
+    : kcal > ausMakros * 3.4 && kcal < ausMakros * 5 ? `Ist das vielleicht der kJ-Wert? In kcal wären es etwa ${Math.round(kcal / 4.184)}.`
+      : ausMakros > kcal * 1.3 + 15 ? `Aus den Makros kommen etwa ${Math.round(ausMakros)} kcal heraus. Bitte kurz prüfen.` : undefined
 
   const pro = schnell ? 'gesamt' : bezug === '100' ? `pro 100 ${einheit}` : `pro ${portionName || 'Portion'}`
   return (
@@ -94,6 +104,8 @@ export default function EigenesBlatt({ name: start, schnell, zu, gespeichert }: 
           <label className="feld"><span>Kohlenh. g</span><ZahlFeld wert={kh} setWert={setKh} aria-label="Kohlenhydrate" /></label>
           <label className="feld"><span>Fett g</span><ZahlFeld wert={f} setWert={setF} aria-label="Fett" /></label>
         </div>
+        {zweifel && <p className="klein warn-text" role="status">{zweifel}</p>}
+        {barcode && <p className="klein">Wird mit dem Barcode {barcode} verknüpft. Beim nächsten Scan ist es sofort da.</p>}
         {!schnell && (
           <details className="mikro-details">
             <summary>Ballaststoffe, Zucker, Salz, Vitamine … (optional)</summary>

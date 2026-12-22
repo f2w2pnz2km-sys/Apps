@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, datumKey, ladeEinstellungen, summe } from '../db'
 import Icon from '../ui/Icon'
 import { topLebensmittel } from '../auswertung'
 import { fmt, kalenderwoche, tagVerschieben, zuDatum } from '../ui/format'
 import { Gewichtsverlauf } from './Ziele'
+import BerichtKarte from './BerichtKarte'
+import EssmusterKarte from './EssmusterKarte'
+import { bereich, type Bereich } from '../tagesziel'
 
 type Zeitraum = 7 | 30 | 90
 
@@ -19,11 +22,11 @@ interface Tag {
 
 const KCAL_PRO_KG = 7700 // Faustregel, grob
 
-function Balkendiagramm({ tage, ziel, aktiv, setAktiv, heute }: {
-  tage: Tag[]; ziel: number; aktiv?: string; setAktiv: (d?: string) => void; heute: string
+function Balkendiagramm({ tage, ziel, ber, aktiv, setAktiv, heute }: {
+  tage: Tag[]; ziel: number; ber?: Bereich; aktiv?: string; setAktiv: (d?: string) => void; heute: string
 }) {
   const B = 340, H = 190, L = 6, R = 6, O = 18, U = 22
-  const max = Math.max(ziel * 1.15, ...tage.map((t) => t.kcal), 500)
+  const max = Math.max((ber?.bis ?? ziel) * 1.15, ...tage.map((t) => t.kcal), 500)
   const breit = (B - L - R) / tage.length
   const y = (v: number) => O + (H - O - U) * (1 - v / max)
   const lueckeAnteil = tage.length > 10 ? 0.25 : 0.38
@@ -32,12 +35,18 @@ function Balkendiagramm({ tage, ziel, aktiv, setAktiv, heute }: {
   return (
     <svg viewBox={`0 0 ${B} ${H}`} className="diagramm" role="img" aria-label="Kalorien pro Tag">
       <line x1={L} x2={B - R} y1={H - U} y2={H - U} className="gitter" />
-      <line x1={L} x2={B - R} y1={zy} y2={zy} className="zielinie" />
-      <text x={B - R} y={zy - 5} textAnchor="end" className="ziel-text">Ziel {fmt(ziel)}</text>
+      {ber ? (
+          <rect x={L} y={y(ber.bis)} width={B - L - R} height={y(ber.von) - y(ber.bis)} rx={4} className="bereich-band" />
+      ) : (
+        <>
+          <line x1={L} x2={B - R} y1={zy} y2={zy} className="zielinie" />
+          <text x={B - R} y={zy - 5} textAnchor="end" className="ziel-text">Ziel {fmt(ziel)}</text>
+        </>
+      )}
       {tage.map((t, i) => {
         const x = L + i * breit + (breit - bw) / 2
         const h = t.kcal > 0 ? Math.max(4, H - U - y(t.kcal)) : 0
-        const klasse = aktiv && t.datum !== aktiv ? 'balken leise' : 'balken'
+        const klasse = `balken${aktiv && t.datum !== aktiv ? ' leise' : ''}${ber && t.kcal >= ber.von && t.kcal <= ber.bis ? ' gut' : ''}`
         const d = zuDatum(t.datum)
         const zeigeLabel = tage.length <= 7 || (tage.length <= 31 ? d.getDay() === 1 : d.getDate() === 1)
         return (
@@ -70,16 +79,28 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
   const davor = useLiveQuery(() => db.eintraege.where('datum').between(vorStart, start, true, false).toArray(), [vorStart, start])
   const infos = useLiveQuery(async () => new Map((await db.tage.where('datum').between(vorStart, ende, true, true).toArray()).map((t) => [t.datum, t])), [vorStart, ende])
   const gewichte = useLiveQuery(() => db.gewicht.where('datum').between(start, ende, true, true).toArray(), [start, ende])
+  // pro Tag gruppieren statt für jeden Tag alle Einträge zu durchsuchen
+  const proTag = useMemo(() => {
+    const m = new Map<string, NonNullable<typeof eintraege>>()
+    for (const e of [...(eintraege ?? []), ...(davor ?? [])]) {
+      const l = m.get(e.datum)
+      if (l) l.push(e)
+      else m.set(e.datum, [e])
+    }
+    return m
+  }, [eintraege, davor])
   if (!einst || !eintraege || !davor || !infos || !gewichte) {
     return <section><div className="platzhalter" style={{ height: 50 }} /><div className="platzhalter" style={{ height: 180 }} /><div className="platzhalter" style={{ height: 220 }} /></section>
   }
 
-  const tageAus = (von: string, liste: typeof eintraege): Tag[] => Array.from({ length: zeitraum }, (_, i) => {
+  const ber = bereich(einst)
+  const imBereich = (t: Tag) => !!ber && t.kcal >= ber.von && t.kcal <= ber.bis
+  const tageAus = (von: string): Tag[] => Array.from({ length: zeitraum }, (_, i) => {
     const datum = tagVerschieben(von, i)
-    const l = liste.filter((e) => e.datum === datum)
+    const l = proTag.get(datum) ?? []
     return { datum, anzahl: l.length, ...summe(l) }
   })
-  const tage = tageAus(start, eintraege)
+  const tage = tageAus(start)
   // Welche Tage zählen für den Schnitt? Gibt es als „vollständig“ markierte Tage, nur diese –
   // sonst alle Tage mit Einträgen außer heute (läuft noch).
   const zaehlende = (liste: Tag[]) => {
@@ -92,7 +113,7 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
   const ohneHeute = !nurVoll && erfasst.length > 0 && !erfasst.some((t) => t.datum === heute) && tage.some((t) => t.datum === heute && t.anzahl > 0)
   const n = erfasst.length
   const schnitt = (f: keyof Omit<Tag, 'datum'>) => (n ? erfasst.reduce((s, t) => s + t[f], 0) / n : 0)
-  const vorher = zaehlende(tageAus(vorStart, davor)).tage
+  const vorher = zaehlende(tageAus(vorStart)).tage
   const vorherSchnitt = vorher.length ? vorher.reduce((s, t) => s + t.kcal, 0) / vorher.length : undefined
   const kcalSchnitt = schnitt('kcal')
   const bilanz = erfasst.reduce((s, t) => s + (t.kcal - einst.kcal_ziel), 0)
@@ -144,8 +165,8 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
           <div className="kpi-wert">{n ? fmt(kcalSchnitt) : '–'} <span className="klein">kcal</span></div>
           <div className="klein">
             {n && vorherSchnitt !== undefined
-              ? Math.abs(kcalSchnitt - vorherSchnitt) < 10 ? 'wie im Zeitraum davor' : `${kcalSchnitt - vorherSchnitt > 0 ? '+' : '−'}${fmt(Math.abs(kcalSchnitt - vorherSchnitt))} ggü. davor`
-              : `Ziel ${fmt(einst.kcal_ziel)}`}
+              ? Math.abs(kcalSchnitt - vorherSchnitt) < 10 ? 'wie im Zeitraum davor' : ber ? `davor Ø ${fmt(vorherSchnitt)}` : `${kcalSchnitt - vorherSchnitt > 0 ? '+' : '−'}${fmt(Math.abs(kcalSchnitt - vorherSchnitt))} ggü. davor`
+              : ber ? `Bereich ${fmt(ber.von)}–${fmt(ber.bis)}` : `Ziel ${fmt(einst.kcal_ziel)}`}
           </div>
         </div>
         <div className="kpi">
@@ -156,8 +177,15 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
         <div className="kpi">
           <div className="kpi-label">Tage erfasst</div>
           <div className="kpi-wert">{tage.filter((t) => t.anzahl > 0).length}<span className="klein"> / {tage.filter((t) => t.datum <= heute).length}</span></div>
-          <div className="klein">{nurVoll ? 'Ø nur aus vollständigen Tagen' : ohneHeute ? 'Ø und Bilanz ohne heute' : 'nur Tage mit Einträgen zählen'}</div>
+          <div className="klein">{nurVoll ? 'Ø nur aus vollständigen Tagen' : ohneHeute ? ber ? 'Ø ohne heute' : 'Ø und Bilanz ohne heute' : 'nur Tage mit Einträgen zählen'}</div>
         </div>
+        {ber ? (
+          <div className="kpi">
+            <div className="kpi-label">Im Bereich</div>
+            <div className="kpi-wert">{n ? erfasst.filter(imBereich).length : '–'} <span className="klein">{n ? `von ${n} ${n === 1 ? 'Tag' : 'Tagen'}` : ''}</span></div>
+            <div className="klein">{fmt(ber.von)}–{fmt(ber.bis)} kcal</div>
+          </div>
+        ) : (
         <div className="kpi">
           <div className="kpi-label">Bilanz zum Ziel</div>
           <div className="kpi-wert" style={{ color: n ? (bilanz > 0 ? 'var(--warn)' : 'var(--akzent)') : undefined }}>
@@ -165,14 +193,15 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
           </div>
           <div className="klein">{n ? `≈ ${bilanz > 0 ? '+' : '−'}${fmt(Math.abs(bilanz) / KCAL_PRO_KG, 2)} kg (grob)` : 'noch keine Daten'}</div>
         </div>
+        )}
       </div>
 
       <div className="karte">
         <div className="karte-kopf">
           <h2>Kalorien pro Tag</h2>
-          <span className="klein">Tippen für Details</span>
+          <span className="klein">{ber ? 'Grün = dein Bereich' : 'Tippen für Details'}</span>
         </div>
-        <Balkendiagramm tage={tage} ziel={einst.kcal_ziel} aktiv={aktiv} setAktiv={setAktiv} heute={heute} />
+        <Balkendiagramm tage={tage} ziel={einst.kcal_ziel} ber={ber} aktiv={aktiv} setAktiv={setAktiv} heute={heute} />
         {aktivTag ? (
           <div className="tooltip" role="status">
             <div>
@@ -221,6 +250,9 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
         )}
       </div>
 
+      <BerichtKarte eintraege={erfasst.flatMap((t) => proTag.get(t.datum) ?? [])} tage={n} geschlecht={einst.geschlecht} />
+      <EssmusterKarte tage={erfasst} eintraege={erfasst.flatMap((t) => proTag.get(t.datum) ?? [])} />
+
       {eintraege.length > 0 && (() => {
         const top = topLebensmittel(eintraege)
         const max = top[0]?.kcal || 1
@@ -256,7 +288,7 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
               <button key={t.datum} className="zeile" onClick={() => oeffneTag(t.datum)}>
                 <span>{zuDatum(t.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}{info?.vollstaendig && <Icon name="check" size={14} className="voll-haken" />}</span>
                 <span className="klein">
-                  {t.anzahl ? `${t.anzahl} ${t.anzahl === 1 ? 'Eintrag' : 'Einträge'} · ${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))} zum Ziel` : 'nichts erfasst'}
+                  {t.anzahl ? `${t.anzahl} ${t.anzahl === 1 ? 'Eintrag' : 'Einträge'}${ber ? (imBereich(t) ? ' · im Bereich ✓' : '') : ` · ${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))} zum Ziel`}` : 'nichts erfasst'}
                   {info?.notiz ? ` · „${info.notiz}“` : ''}
                 </span>
                 <span className="zeile-wert">{t.anzahl ? `${fmt(t.kcal)}` : '–'}</span>

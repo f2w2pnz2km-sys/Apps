@@ -113,8 +113,8 @@ export default function Daten() {
       </ListeGruppe>
 
       <ListeGruppe titel="Sicherung" fuss={`Letzte Sicherung: ${letzte}. Die Datei z. B. in „Dateien“ oder iCloud ablegen.`}>
-        <ListeZeile icon="download" name="Sicherung mit Fotos" onClick={() => sicherungSpeichern(true).then(() => toast('Sicherung gespeichert'))} />
-        <ListeZeile icon="download" name="Sicherung ohne Fotos (klein)" onClick={() => sicherungSpeichern(false).then(() => toast('Sicherung gespeichert'))} />
+        <ListeZeile icon="download" name="Sicherung mit Fotos" onClick={() => sicherungSpeichern(true).then((ok) => ok && toast('Sicherung gespeichert'))} />
+        <ListeZeile icon="download" name="Sicherung ohne Fotos (klein)" onClick={() => sicherungSpeichern(false).then((ok) => ok && toast('Sicherung gespeichert'))} />
         <ListeZeile icon="upload" name="Sicherung einspielen" unter="Mit Vorschau vor dem Ersetzen" onClick={() => dateiRef.current?.click()} />
         <ListeZeile icon="daten" name="CSV für Excel" onClick={csvExport} />
       </ListeGruppe>

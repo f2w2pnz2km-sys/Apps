@@ -1,5 +1,5 @@
 // Sicherung (JSON) erstellen und einspielen – alte Sicherungen (Version 1) bleiben lesbar.
-import { db, STANDARD_EINSTELLUNGEN, type Eintrag } from './db'
+import { datumKey, db, STANDARD_EINSTELLUNGEN, type Eintrag } from './db'
 
 export const SICHERUNG_VERSION = 2
 
@@ -105,14 +105,28 @@ export function herunterladen(inhalt: BlobPart, typ: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-export const heuteStr = () => new Date().toISOString().slice(0, 10)
+export const heuteStr = () => datumKey()
 
-/** Sicherung als Datei speichern (und merken, wann) */
-export async function sicherungSpeichern(mitFotos: boolean) {
-  const d = await sicherungDaten(mitFotos)
-  herunterladen(JSON.stringify(d), 'application/json', `snapkcal-sicherung-${heuteStr()}.json`)
+/** Sicherung als Datei speichern (und merken, wann). Gibt false zurück, wenn abgebrochen wurde.
+ *  Als Home-Bildschirm-App auf dem iPhone über das Teilen-Menü („In Dateien sichern“), sonst als Download. */
+export async function sicherungSpeichern(mitFotos: boolean): Promise<boolean> {
+  const inhalt = JSON.stringify(await sicherungDaten(mitFotos))
+  const name = `snapkcal-sicherung-${heuteStr()}.json`
+  const datei = new File([inhalt], name, { type: 'application/json' })
+  let geteilt = false
+  if ((navigator as Navigator & { standalone?: boolean }).standalone && navigator.canShare?.({ files: [datei] })) {
+    try {
+      await navigator.share({ files: [datei] })
+      geteilt = true
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return false
+      // z. B. Tipp zu lange her (große Sicherung) → normaler Download
+    }
+  }
+  if (!geteilt) herunterladen(inhalt, 'application/json', name)
   const e = await db.einstellungen.get('main')
   await db.einstellungen.put({ ...STANDARD_EINSTELLUNGEN, ...e, id: 'main', letzte_sicherung: Date.now() })
+  return true
 }
 
 export async function csvExport() {

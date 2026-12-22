@@ -2,7 +2,7 @@
 import type { Lebensmittel } from './lebensmittel'
 import { mikroAusOff } from '../mikro'
 import { mikroErgaenzen, mikro100NachName } from '../mikroSchaetzen'
-import { db } from '../db'
+import { db, eigenesAlsLebensmittel } from '../db'
 // Barcode-Leser (WebAssembly) aus der App selbst laden statt von einem fremden Server → geht auch offline
 import zxingWasm from 'zxing-wasm/reader/zxing_reader.wasm?url'
 
@@ -52,6 +52,9 @@ interface OffProdukt {
   nutriments?: Record<string, number | string | undefined>
 }
 
+/** Barcode ist gültig, aber es gibt keine (brauchbaren) Daten dazu */
+export class ProduktUnbekannt extends Error {}
+
 const zahl = (v: unknown) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
@@ -64,7 +67,10 @@ export async function produktLaden(code: string): Promise<Lebensmittel> {
   const lokal = await db.produkte.get(sauber).catch(() => undefined)
   if (lokal) {
     void db.produkte.update(sauber, { zuletzt: Date.now() })
-    return lokal.lm
+    // selbst angelegt → aktuelle Werte nehmen, falls es inzwischen geändert wurde
+    const eigenId = /^eigen:(\d+)$/.exec(lokal.lm.id)?.[1]
+    const eigen = eigenId ? await db.eigene.get(Number(eigenId)).catch(() => undefined) : undefined
+    return eigen ? eigenesAlsLebensmittel(eigen) : lokal.lm
   }
   if (!navigator.onLine) throw new Error('Offline – dieses Produkt ist noch nicht gespeichert. Nummer merken oder später nochmal scannen.')
   const lm = await produktOnline(sauber)
@@ -78,18 +84,28 @@ async function produktOnline(sauber: string): Promise<Lebensmittel> {
   if (!r.ok && r.status !== 404) throw new Error(`Open Food Facts nicht erreichbar (${r.status})`)
   const j = (await r.json()) as { status?: number; product?: OffProdukt }
   const p = j.product
-  if (!j.status || !p) throw new Error('Produkt nicht in Open Food Facts gefunden')
+  if (!j.status || !p) throw new ProduktUnbekannt('Produkt nicht in Open Food Facts gefunden')
+  const lm = ausOff(sauber, p)
+  if (!lm) throw new ProduktUnbekannt('Produkt gefunden, aber ohne Nährwerte')
+  return lm
+}
+
+/** Open-Food-Facts-Produkt → Lebensmittel (undefined, wenn die Kalorien fehlen) */
+export function ausOff(code: string, p: OffProdukt): Lebensmittel | undefined {
   const n = p.nutriments ?? {}
   let kcal = zahl(n['energy-kcal_100g'])
   if (!kcal && n['energy_100g']) kcal = zahl(n['energy_100g']) / 4.184 // kJ → kcal
-  if (!kcal) throw new Error('Produkt gefunden, aber ohne Nährwerte')
+  if (!kcal) return undefined
   const getraenk = (p.categories_tags ?? []).some((c) => c === 'en:beverages' || c.startsWith('en:drinks'))
-  const portion = zahl(p.serving_quantity) || zahl(p.product_quantity) || 100
-  const name = [p.brands?.split(',')[0]?.trim(), p.product_name_de || p.product_name].filter(Boolean).join(' – ') || `Produkt ${sauber}`
+  const packung = zahl(p.product_quantity)
+  // Ohne Portionsangabe: kleine Packung (Becher, Riegel, Dose) = eine Portion, sonst 100 g bzw. ein Glas
+  const portion = zahl(p.serving_quantity) || (packung && packung <= (getraenk ? 500 : 250) ? packung : getraenk ? 200 : 100)
+  const name = [p.brands?.split(',')[0]?.trim(), p.product_name_de || p.product_name].filter(Boolean).join(' – ') || `Produkt ${code}`
   return {
-    id: `off:${sauber}`, name, syn: [], clip: '', getraenk,
+    id: `off:${code}`, name, syn: [], clip: '', getraenk,
     kcal: Math.round(kcal), eiweiss: zahl(n.proteins_100g), kh: zahl(n.carbohydrates_100g), fett: zahl(n.fat_100g),
     portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
+    portionen: packung && packung !== portion ? [{ name: 'Packung', g: packung }] : undefined,
     // Was der Hersteller nicht angibt (meist Vitamine/Mineralstoffe), kommt als Richtwert aus der Datenbank
     mikro: mikroErgaenzen(mikroAusOff(n), mikro100NachName(p.product_name_de || p.product_name || '')),
   }
@@ -105,20 +121,9 @@ export async function produkteSuchen(text: string): Promise<Lebensmittel[]> {
   const j = (await r.json()) as { products?: (OffProdukt & { code?: string })[] }
   const liste: Lebensmittel[] = []
   for (const p of j.products ?? []) {
-    const n = p.nutriments ?? {}
-    let kcal = zahl(n['energy-kcal_100g'])
-    if (!kcal && n['energy_100g']) kcal = zahl(n['energy_100g']) / 4.184
-    const name = [p.brands?.split(',')[0]?.trim(), p.product_name_de || p.product_name].filter(Boolean).join(' – ')
-    if (!kcal || !name || !p.code) continue
-    const getraenk = (p.categories_tags ?? []).some((c) => c === 'en:beverages' || c.startsWith('en:drinks'))
-    const portion = zahl(p.serving_quantity) || zahl(p.product_quantity) || 100
-    liste.push({
-      id: `off:${p.code}`, name, syn: [], clip: '', getraenk, kategorie: 'Open Food Facts',
-      kcal: Math.round(kcal), eiweiss: zahl(n.proteins_100g), kh: zahl(n.carbohydrates_100g), fett: zahl(n.fat_100g),
-      portion: Math.min(portion, 1000), stueck: zahl(p.serving_quantity) || undefined,
-      portionen: zahl(p.product_quantity) && zahl(p.product_quantity) !== portion ? [{ name: 'Packung', g: zahl(p.product_quantity) }] : undefined,
-      mikro: mikroErgaenzen(mikroAusOff(n), mikro100NachName(p.product_name_de || p.product_name || '')),
-    })
+    if (!p.code || !(p.product_name_de || p.product_name)) continue
+    const lm = ausOff(p.code, p)
+    if (lm) liste.push({ ...lm, kategorie: 'Open Food Facts' })
   }
   return liste
 }

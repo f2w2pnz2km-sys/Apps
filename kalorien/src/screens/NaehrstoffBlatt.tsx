@@ -4,13 +4,16 @@ import MikroListe from '../ui/MikroListe'
 import Icon from '../ui/Icon'
 import { fmt, tagTitel } from '../ui/format'
 import Blatt from '../ui/Blatt'
+import type { Bereich } from '../tagesziel'
 
 /** Bottom-Sheet: alles, was an einem Tag gegessen wurde – Makros und Mikronährstoffe */
-export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: {
+export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, bereich, zu }: {
   tag: string
   eintraege: Eintrag[]
   ziel: Einstellungen
   kcalZiel: number
+  /** Kalorien als Bereich zeigen */
+  bereich?: Bereich
   zu: () => void
 }) {
   const s = summe(eintraege)
@@ -34,17 +37,20 @@ export default function NaehrstoffBlatt({ tag, eintraege, ziel, kcalZiel, zu }: 
 
         <div className="mikro-gruppe">
           <h3>Makros</h3>
-          {makros.map((m) => (
+          {makros.map((m) => {
+            const ueber = !bereich && m.wert > m.ziel * 1.05
+            return (
             <div key={m.name} className="mikro-zeile">
               <div className="mikro-kopf">
                 <span className="mikro-name">{m.name}</span>
-                <span className="mikro-wert"><b>{fmt(m.wert)} {m.einheit}</b><span className="klein"> / {fmt(m.ziel)} {m.einheit}</span></span>
+                <span className="mikro-wert"><b>{fmt(m.wert)} {m.einheit}</b><span className="klein">{bereich && m.einheit === 'kcal' ? ` · Bereich ${fmt(bereich.von)}–${fmt(bereich.bis)}` : ` / ${fmt(m.ziel)} ${m.einheit}`}</span></span>
               </div>
               <div className="balken-bahn">
-                <div className={`balken-fuell${m.wert > m.ziel * 1.05 ? ' ueber' : ''}`} style={{ width: `${Math.min(100, m.ziel ? (m.wert / m.ziel) * 100 : 0)}%`, background: m.wert > m.ziel * 1.05 ? undefined : m.farbe }} />
+                <div className={`balken-fuell${ueber ? ' ueber' : ''}`} style={{ width: `${Math.min(100, m.ziel ? (m.wert / m.ziel) * 100 : 0)}%`, background: ueber ? undefined : m.farbe }} />
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
 
         {!eintraege.length ? (

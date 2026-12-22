@@ -13,6 +13,7 @@ import { fmt } from '../../ui/format'
 import { Zuruecksetzen } from './gemeinsam'
 import { einstellungenSetzen as setzen } from '../../db'
 import { AKZENTE } from './akzente'
+import { berechneBedarf, profilVollstaendig } from '../../bedarf'
 
 
 export function Darstellung({ e }: { e: Einstellungen }) {
@@ -166,10 +167,13 @@ export function TrinkenSeite({ e }: { e: Einstellungen }) {
   const aendern = (i: number, teil: Partial<{ name: string; ml: number }>) => setzen({ glaeser: gl.map((g, j) => (j === i ? { ...g, ...teil } : g)) })
   return (
     <>
-      <ListeGruppe titel="Wasserziel" fuss="Wird aus dem Profil berechnet; hier kannst du es selbst festlegen.">
+      <ListeGruppe titel="Wasserziel" fuss={e.wasser_eigen ? 'Selbst festgelegt – bleibt auch bei neuem Gewicht.' : 'Wird aus dem Profil berechnet; hier kannst du es selbst festlegen.'}>
         <ListeZeile name="Pro Tag (ml)" rechts={
-          <ZahlFeld className="kurz-feld" wert={e.wasser_ziel_ml} stellen={0} aria-label="Wasserziel in ml" setWert={(n) => n >= 250 && setzen({ wasser_ziel_ml: Math.round(n) })} />
+          <ZahlFeld className="kurz-feld" wert={e.wasser_ziel_ml} stellen={0} aria-label="Wasserziel in ml" setWert={(n) => n >= 250 && setzen({ wasser_ziel_ml: Math.round(n), wasser_eigen: true })} />
         } />
+        {e.wasser_eigen && profilVollstaendig(e) && (
+          <ListeZeile icon="zurueckdrehen" name="Wieder automatisch" pfeil={false} onClick={() => setzen({ wasser_eigen: false, wasser_ziel_ml: berechneBedarf(e).wasser_ml })} />
+        )}
       </ListeGruppe>
       <ListeGruppe titel="Gläser & Flaschen" fuss="Das erste ist der „+“-Knopf auf „Heute“. Alle erscheinen beim Trinken als Schnellknöpfe.">
         {gl.map((g, i) => (

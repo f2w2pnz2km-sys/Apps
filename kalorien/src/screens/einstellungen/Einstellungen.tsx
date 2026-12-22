@@ -31,6 +31,7 @@ const SUCHE: { name: string; seite: Seite; worte?: string }[] = [
   { name: 'Animationen', seite: 'darstellung', worte: 'bewegung' },
   { name: 'Startseite', seite: 'darstellung', worte: 'start öffnen' },
   { name: 'Karten auf „Heute“', seite: 'darstellung', worte: 'reihenfolge sortieren ausblenden' },
+  { name: 'Fasten-Uhr', seite: 'darstellung', worte: 'fasten intervallfasten 16:8 karte' },
   { name: 'Wochenstart', seite: 'darstellung', worte: 'montag sonntag woche' },
   { name: 'Vorschläge unter dem Ring', seite: 'darstellung', worte: 'vorschlag' },
   { name: 'Serie anzeigen', seite: 'darstellung', worte: 'tage in folge' },

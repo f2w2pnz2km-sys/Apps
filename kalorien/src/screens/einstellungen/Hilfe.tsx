@@ -21,6 +21,11 @@ export default function Hilfe() {
         <Punkt titel="Zurück">Geht immer einen Schritt zurück: erst Blatt, dann Unterseite, dann voriger Bildschirm. Tipp auf den aktiven Tab scrollt nach oben.</Punkt>
         <Punkt titel="Ohne Gesten">Jede Geste gibt es auch als Knopf: Pfeile beim Datum, ⋯-Menüs, Bearbeiten-Seite.</Punkt>
       </ListeGruppe>
+      <ListeGruppe titel="Tagesziel">
+        <Punkt titel="Kalorienbereich">Dein Tag hat einen Bereich (z. B. 2.800 bis 3.200 kcal) statt einer harten Grenze. Einstellen unter „Ziele“.</Punkt>
+        <Punkt titel="Zielgewicht">Unter „Ziele“ eintragen. Ab 4 Wiegungen über mindestens 2 Wochen rechnet die App aus, wann du es etwa schaffst.</Punkt>
+        <Punkt titel="Fasten-Uhr">Zählt von selbst ab deinem letzten Eintrag mit Kalorien. Antippen: Stunden ändern oder ausblenden.</Punkt>
+      </ListeGruppe>
       <ListeGruppe titel="Foto-Scan">
         <Punkt titel="So geht's">Foto oder Galerie → das Bild wird groß, die Erkennung startet von selbst. Die helle Box zeigt, welcher Ausschnitt gerade geprüft wird.</Punkt>
         <Punkt titel="Leuchten">Danach leuchtet das Erkannte nacheinander auf. Das Modell kennt keine genauen Positionen – das Leuchten zeigt nur, wo ein Treffer am ehesten liegt. Ist das unklar, steht „im ganzen Bild erkannt“.</Punkt>

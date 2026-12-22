@@ -7,7 +7,9 @@ import { useState } from 'react'
 import type { Ansicht } from '../App'
 import FotoBild from './FotoBild'
 import NaehrstoffBlatt from './NaehrstoffBlatt'
-import FastenKarte from './FastenKarte'
+import EssenPause from './EssenPause'
+import WiegenHinweis from './WiegenHinweis'
+import { naechstesWiegen } from '../wiegen'
 import { bereich, zielFuerTag, type Bereich } from '../tagesziel'
 import { tagMikro } from '../mikroTag'
 import { NS_NACH_KEY, tagesziel, type MikroKey } from '../mikro'
@@ -17,7 +19,7 @@ import WischZeile from '../ui/WischZeile'
 import Kalender from '../ui/Kalender'
 import { eingabe, menue } from '../ui/dialoge'
 import { useSeitenWischen } from '../ui/wischen'
-import { fmt, tagVerschieben, tagTitel, tagUnterzeile, wochenStart, zuDatum } from '../ui/format'
+import { fmt, volleGlaeser, tagVerschieben, tagTitel, tagUnterzeile, wochenStart, zuDatum } from '../ui/format'
 import { eintragMenue, kopierenAuf, loeschen, nochmalHeute, verschieben } from '../eintragAktionen'
 import { vorlageSpeichern } from '../vorlagen'
 import { typNachUhrzeit } from '../mahlzeit'
@@ -112,6 +114,9 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const woStart = wochenStart(tag, ziel?.wochenstart)
   const wocheVorher = useLiveQuery(() => db.eintraege.where('datum').between(woStart, tag, true, false).toArray(), [woStart, tag]) ?? []
   const echt = useLiveQuery(echterVerbrauch, [])
+  // null = noch keine Wiegung, undefined = lädt noch
+  const letzteWiegung = useLiveQuery(async () => (await db.gewicht.orderBy('datum').last()) ?? null, [])
+  const [wiegenWeg, setWiegenWeg] = useState(() => localStorage.getItem('snapkcal-wiegen-weg'))
   const [checkinWeg, setCheckinWeg] = useState(false)
   const [sicherungWeg, setSicherungWeg] = useState(() => Number(localStorage.getItem('snapkcal-sicherung-spaeter') ?? 0) > Date.now())
   const [naehrOffen, setNaehrOffen] = useState(false)
@@ -161,10 +166,13 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const jetztTyp = typNachUhrzeit(ziel.uhrzeiten)
   const tageSeitSicherung = ziel.letzte_sicherung ? (jetzt - ziel.letzte_sicherung) / 864e5 : Infinity
 
+  const wiegenAm = istHeute && letzteWiegung !== undefined ? naechstesWiegen(letzteWiegung?.datum, ziel.wiegen_alle, heute) : undefined
+
   // Höchstens ein Hinweis gleichzeitig (wichtigster zuerst)
-  let hinweis: 'checkin' | 'profil' | 'sicherung' | 'install' | 'tipp' = 'tipp'
+  let hinweis: 'checkin' | 'profil' | 'wiegen' | 'sicherung' | 'install' | 'tipp' = 'tipp'
   if (neueZiele && echt) hinweis = 'checkin'
   else if (!profilVollstaendig(ziel)) hinweis = 'profil'
+  else if (wiegenAm === heute && wiegenWeg !== heute) hinweis = 'wiegen'
   else if (istHeute && !sicherungWeg && anzahlGesamt >= 20 && tageSeitSicherung > SICHERUNG_TAGE) hinweis = 'sicherung'
   else if (installHinweis && istHeute) hinweis = 'install'
 
@@ -228,6 +236,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
     bilanz: (
       <div key="bilanz" className="karte klickbar bilanz-karte" role="button" tabIndex={0} aria-label="Alle Nährstoffe anzeigen"
         onClick={() => setNaehrOffen(true)} onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && setNaehrOffen(true)}>
+        {istHeute && ziel.pause_zeigen && <EssenPause />}
         <div className="bilanz">
           <div className="bilanz-seite">
             <div className="klein">{ber ? 'Von' : 'Gegessen'}</div>
@@ -278,7 +287,7 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           </div>
         </div>
         <div className="wasser-glaeser" aria-hidden="true">
-          {Array.from({ length: Math.min(16, glaeser) }, (_, i) => <span key={i} className={i < Math.round(getrunken / glas.ml) ? 'voll' : ''} />)}
+          {Array.from({ length: Math.min(16, glaeser) }, (_, i) => <span key={i} className={i < volleGlaeser(getrunken, glas.ml, ziel.wasser_ziel_ml, Math.min(16, glaeser)) ? 'voll' : ''} />)}
         </div>
         <button className="getraenk-link" onClick={() => geh({ screen: 'trinken' })}>
           <Icon name="glas" size={18} /> Anderes Getränk eintragen
@@ -351,7 +360,6 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
       </div>
     ),
     alkohol: <AlkoholZeile key="alkohol" tag={tag} />,
-    fasten: istHeute ? <FastenKarte key="fasten" e={ziel} /> : null,
   }
 
   return (
@@ -391,6 +399,12 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           </div>
           <button onClick={() => geh({ screen: 'ziele' })}>Los</button>
         </div>
+      )}
+      {hinweis === 'wiegen' && (
+        <WiegenHinweis letztes={letzteWiegung?.kg} spaeter={() => { localStorage.setItem('snapkcal-wiegen-weg', heute); setWiegenWeg(heute) }} />
+      )}
+      {wiegenAm === tagVerschieben(heute, 1) && new Date(jetzt).getHours() >= 17 && (
+        <div className="tipp"><Icon name="waage" size={20} /><span>Morgen früh bitte wiegen – nüchtern, nach dem Klo.</span></div>
       )}
       {hinweis === 'sicherung' && (
         <div className="karte profil-banner">

@@ -499,14 +499,14 @@ details.mikro-details > summary { cursor: pointer; font-weight: 600; font-size: 
 /* ── Aurora Glas: Flächen, Ring, Leiste ───────────────────────── */
 h1 { font-weight: 800; }
 .karte, .kpi, .weg, .suchfeld, .foto-mini, .pfeil {
+  /* kein backdrop-filter: der Hintergrund ist schon weich, der Effekt kostet beim Scrollen nur Leistung */
   background: var(--glas); border: 1px solid var(--glas-rand);
-  backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
 }
 .suchfeld { box-shadow: var(--schatten); }
 .suchfeld:focus-within { border-color: var(--akzent); box-shadow: var(--schatten); }
 .karte.checkin { border: 2px solid var(--akzent); }
 .weg.aktiv { border-color: transparent; }
-.tipp { background: var(--akzent-weich); border: 1px solid var(--glas-rand); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.tipp { background: var(--akzent-weich); border: 1px solid var(--glas-rand); }
 .tipp.warn { background: var(--warn-weich); }
 .ring-fg { stroke: url(#ring-verlauf); }
 .ring-verlauf-1 { stop-color: var(--verlauf-1); }
@@ -519,7 +519,7 @@ h1 { font-weight: 800; }
 .wasser-knoepfe button:not(.sekundaer) { background: linear-gradient(135deg, #22d3ee, #0891b2); }
 .serie { background: var(--glas); border: 1px solid var(--glas-rand); color: var(--text); }
 .blatt { border-top: 1px solid var(--glas-rand); }
-.blatt-hg { background: rgb(5 2 20 / 55%); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.blatt-hg { background: rgb(5 2 20 / 65%); }
 .segment button.aktiv { background: var(--glas); border: 1px solid var(--glas-rand); }
 
 /* Schwebende Glas-Leiste unten (gleiche Knöpfe wie vorher) */

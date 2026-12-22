@@ -12,7 +12,11 @@ import { toast } from '../ui/toast'
 import GewichtBlatt from './GewichtBlatt'
 import { prognose } from '../prognose'
 import { bereich } from '../tagesziel'
-import { ListeZeile } from '../ui/Liste'
+import { ListeZeile, Segment } from '../ui/Liste'
+import { gewichtSpeichern, kgGueltig, naechstesWiegen, wiegeTagText, wiegenInKalender } from '../wiegen'
+
+const langesDatum = (d: string) => zuDatum(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
+const proWoche = (kg: number) => `${kg > 0 ? '+' : '−'}${fmt(Math.abs(kg), 2)} kg pro Woche`
 
 export function Gewichtsverlauf({ werte }: { werte: Gewicht[] }) {
   const [aktiv, setAktiv] = useState<number>()
@@ -108,11 +112,10 @@ export default function Ziele() {
 
   const gewichtEintragen = async () => {
     const kg = zahlLesen(neuKg)
-    if (!(kg > 30 && kg < 300)) return
-    await db.gewicht.put({ datum: datumKey(), kg })
-    const neu = mitBerechnetenZielen({ ...e, gewicht_kg: kg })
-    await db.einstellungen.put({ ...(gespeichert ?? neu), ...neu })
-    setE(neu)
+    if (!kgGueltig(kg)) return
+    await gewichtSpeichern(kg)
+    setE(await ladeEinstellungen())
+    toast(`${fmt(kg, 1)} kg gespeichert`)
     setNeuKg('')
   }
 
@@ -124,7 +127,11 @@ export default function Ziele() {
 
   const letzte = gewichte[gewichte.length - 1]
   const erste = gewichte[0]
-  const p = prognose(gewichte, e)
+  // Noch keine Wiegung? Dann zählt das Gewicht aus dem Profil als Start
+  const basis = gewichte.length ? gewichte : e.gewicht_kg > 30 ? [{ datum: datumKey(), kg: e.gewicht_kg }] : []
+  const p = e.zielgewicht_kg > 30 ? prognose(basis, e.zielgewicht_kg) : undefined
+  const startKg = basis[0]?.kg
+  const naechste = naechstesWiegen(letzte?.datum, e.wiegen_alle)
 
   return (
     <section>
@@ -186,20 +193,6 @@ export default function Ziele() {
             ))}
           </div>
         </div>
-        {e.ziel !== 'halten' && (
-          <div className="raster" style={{ marginTop: 14, marginBottom: 0, gridTemplateColumns: '1fr' }}>
-            <label className="feld">
-              Zielgewicht (optional)
-              <div className="mit-einheit">
-                <ZahlFeld wert={e.zielgewicht_kg} placeholder="z. B. 80" setWert={(n) => set('zielgewicht_kg', n)} />
-                <span>kg</span>
-              </div>
-              {e.zielgewicht_kg > 30 && e.groesse_cm > 100 && e.zielgewicht_kg / (e.groesse_cm / 100) ** 2 < 18.5 && (
-                <span className="klein warn-text">Das wäre Untergewicht (BMI unter 18,5). Bitte ein höheres Ziel wählen.</span>
-              )}
-            </label>
-          </div>
-        )}
       </div>
 
       {b ? (
@@ -355,20 +348,45 @@ export default function Ziele() {
           </div>
           <button onClick={gewichtEintragen} disabled={!neuKg} ><Icon name="waage" size={20} /> Eintragen</button>
         </div>
-        {p && e.ziel !== 'halten' && (
+        <label className="feld">
+          Dein Zielgewicht
+          <div className="mit-einheit">
+            <ZahlFeld wert={e.zielgewicht_kg} placeholder="z. B. 80" setWert={(n) => set('zielgewicht_kg', n)} />
+            <span>kg</span>
+          </div>
+          {e.zielgewicht_kg > 30 && e.groesse_cm > 100 && e.zielgewicht_kg / (e.groesse_cm / 100) ** 2 < 18.5 && (
+            <span className="klein warn-text">Das wäre Untergewicht (BMI unter 18,5). Bitte ein höheres Ziel wählen.</span>
+          )}
+        </label>
+        {p && (
           <div className="prognose">
             <div className="zeile-flex"><b>Ziel {fmt(e.zielgewicht_kg, 1)} kg</b><span className="klein">{p.art === 'erreicht' ? 'erreicht 🎉' : `noch ${fmt(p.rest, 1)} kg`}</span></div>
-            {p.art !== 'erreicht' && erste && Math.abs(erste.kg - e.zielgewicht_kg) > 0.1 && (
-              <div className="balken-bahn"><div className="balken-fuell" style={{ width: `${Math.max(0, Math.min(100, (1 - p.rest / Math.abs(erste.kg - e.zielgewicht_kg)) * 100))}%` }} /></div>
+            {p.art !== 'erreicht' && Math.abs(startKg - e.zielgewicht_kg) > 0.1 && (
+              <div className="balken-bahn"><div className="balken-fuell" style={{ width: `${Math.max(0, Math.min(100, (1 - p.rest / Math.abs(startKg - e.zielgewicht_kg)) * 100))}%` }} /></div>
             )}
             <div className="klein">
-              {p.art === 'erreicht' ? 'Stark! Stell dein Ziel oben auf „Halten“.'
-                : p.datum ? `${p.art === 'trend' ? 'Bei deinem jetzigen Trend' : 'Nach Plan (noch zu wenig Wiegungen für deinen Trend)'} etwa am ${zuDatum(p.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })} · ${p.proWoche! > 0 ? '+' : '−'}${fmt(Math.abs(p.proWoche!), 2)} kg pro Woche`
-                  : p.art === 'zu-wenig' ? 'Das Datum kommt, sobald du 4 Wiegungen über mindestens 2 Wochen hast.'
-                  : p.art === 'falsche-richtung' ? `Dein Trend geht gerade in die andere Richtung (${p.proWoche! > 0 ? '+' : '−'}${fmt(Math.abs(p.proWoche!), 2)} kg pro Woche).`
-                    : 'Dein Gewicht bewegt sich gerade kaum – noch keine Prognose möglich.'}
+              {p.art === 'erreicht' ? 'Stark, geschafft!'
+                : p.art === 'trend' ? `Bei deinem jetzigen Trend etwa am ${langesDatum(p.datum!)} · ${proWoche(p.proWoche!)}`
+                  : p.art === 'beispiel' ? `Mit ${proWoche(p.proWoche!)} wärst du etwa am ${langesDatum(p.datum!)} da. Das ist nur ein Beispiel. Dein echtes Datum kommt ab 4 Wiegungen über mindestens 2 Wochen.`
+                    : p.art === 'falsche-richtung' ? `Dein Trend geht gerade in die andere Richtung (${proWoche(p.proWoche!)}).`
+                      : 'Dein Gewicht bewegt sich gerade kaum – noch kein Datum möglich.'}
             </div>
           </div>
+        )}
+        <div className="feld">
+          <span>Nächstes Wiegen{naechste ? <>: <b>{wiegeTagText(naechste)}</b></> : ''}</span>
+          <span className="klein">Erinnern alle … Tage</span>
+          <Segment label="Ans Wiegen erinnern" wert={String(e.wiegen_alle)} setWert={(x) => set('wiegen_alle', Number(x))}
+            optionen={[['3', '3'], ['7', '7'], ['14', '14'], ['0', 'Aus']]} />
+        </div>
+        {naechste && (
+          <>
+            <div className="plus-zeile" style={{ marginTop: 0, marginBottom: 6 }}>
+              <input type="time" style={{ flex: 1, minWidth: 0 }} aria-label="Uhrzeit zum Wiegen" value={e.wiegen_zeit} onChange={(x) => x.target.value && set('wiegen_zeit', x.target.value)} />
+              <button className="sekundaer" onClick={() => wiegenInKalender(e, naechste)}><Icon name="glocke" size={18} /> In den Kalender</button>
+            </div>
+            <p className="klein" style={{ marginTop: 0 }}>Dein iPhone meldet sich dann am Abend davor („Morgen früh bitte wiegen“) und morgens. In der App erinnert dich „Heute“ auch ohne Kalender.</p>
+          </>
         )}
         <Gewichtsverlauf werte={gewichte} />
         <ListeZeile name="Alle Wiegungen" unter="Ändern oder löschen" wert={fmt(gewichte.length)} onClick={() => setListeOffen(true)} />

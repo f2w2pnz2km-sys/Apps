@@ -1,12 +1,11 @@
 // Wann ist das Zielgewicht erreicht? Aus dem echten Trend der letzten 4 Wochen,
-// sonst (zu wenig Wiegungen) aus dem Ziel – beim Kalorienbereich erst, wenn es einen Trend gibt.
-import { datumKey, type Gewicht, type Ziel } from './db'
+// sonst (zu wenig Wiegungen) als Beispielrechnung mit üblichem Tempo.
+import { datumKey, type Gewicht } from './db'
 import { gewichtTrend } from './auswertung'
-import { zielDelta } from './bedarf'
 import { tagVerschieben, zuDatum } from './ui/format'
 
 export interface Prognose {
-  art: 'erreicht' | 'trend' | 'plan' | 'falsche-richtung' | 'unklar' | 'zu-wenig'
+  art: 'erreicht' | 'trend' | 'beispiel' | 'falsche-richtung' | 'unklar'
   /** kg, die noch fehlen (immer positiv) */
   rest: number
   proWoche?: number
@@ -27,19 +26,21 @@ export function trendProWoche(werte: Gewicht[], heute = datumKey()): number | un
   return (oben / unten) * 7
 }
 
-export function prognose(werte: Gewicht[], p: { zielgewicht_kg: number; ziel: Ziel; bereich_an?: boolean }, heute = datumKey()): Prognose | undefined {
-  if (!p.zielgewicht_kg || !werte.length) return undefined
+/** Beispiel-Tempo, solange es noch keinen eigenen Trend gibt (kg pro Woche) */
+const BEISPIEL = { ab: -0.5, zu: 0.25 }
+
+export function prognose(werte: Gewicht[], zielKg: number, heute = datumKey()): Prognose | undefined {
+  if (!zielKg || !werte.length) return undefined
   const trend = gewichtTrend(werte)
-  const jetzt = trend[trend.length - 1].trend
-  const diff = p.zielgewicht_kg - jetzt // negativ = abnehmen
+  const diff = zielKg - trend[trend.length - 1].trend // negativ = abnehmen
   const rest = Math.round(Math.abs(diff) * 10) / 10
-  if (rest < 0.2 || (p.ziel === 'abnehmen' && diff > 0) || (p.ziel === 'zunehmen' && diff < 0)) return { art: 'erreicht', rest }
+  const start = zielKg - werte[0].kg
+  if (rest < 0.2 || (start && Math.sign(start) !== Math.sign(diff))) return { art: 'erreicht', rest }
   const echt = trendProWoche(werte, heute)
-  if (echt === undefined && p.bereich_an) return { art: 'zu-wenig', rest }
-  const rate = echt ?? (zielDelta(p) * 7) / 7700
+  const rate = echt ?? (diff < 0 ? BEISPIEL.ab : BEISPIEL.zu)
   if (Math.abs(rate) < 0.05) return { art: 'unklar', rest, proWoche: rate }
   if (Math.sign(rate) !== Math.sign(diff)) return { art: 'falsche-richtung', rest, proWoche: rate }
   const tage = Math.ceil((diff / rate) * 7)
-  if (tage > 730) return { art: 'unklar', rest, proWoche: rate }
-  return { art: echt === undefined ? 'plan' : 'trend', rest, proWoche: rate, datum: tagVerschieben(heute, tage) }
+  if (echt !== undefined && tage > 730) return { art: 'unklar', rest, proWoche: rate }
+  return { art: echt === undefined ? 'beispiel' : 'trend', rest, proWoche: rate, datum: tagVerschieben(heute, tage) }
 }

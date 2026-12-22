@@ -14,7 +14,7 @@ import ZahlFeld from '../ui/ZahlFeld'
 import AlkoholZeile from '../ui/AlkoholZeile'
 import { koffeinZucker } from '../erkennung/alkohol'
 import Icon from '../ui/Icon'
-import { fmt, tagTitel } from '../ui/format'
+import { volleGlaeser, fmt, tagTitel } from '../ui/format'
 import { toast } from '../ui/toast'
 
 const istWasser = (lmId: string) => !!LM_NACH_ID.get(lmId)?.wasser
@@ -193,7 +193,7 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
               <button className="sekundaer rund" aria-label={`${glas.ml} ml Wasser abziehen`} onClick={() => wasserPlus(-glas.ml)} disabled={!wasserMl}>−</button>
             </div>
             <div className="wasser-glaeser" aria-hidden="true">
-              {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < Math.round(getrunken / glas.ml) ? 'voll' : ''} />)}
+              {Array.from({ length: glaeser }, (_, i) => <span key={i} className={i < volleGlaeser(getrunken, glas.ml, einst.wasser_ziel_ml, glaeser) ? 'voll' : ''} />)}
             </div>
             {(kz.mg > 0 || kz.zucker > 0) && (
               <div className="koffein-zeile">

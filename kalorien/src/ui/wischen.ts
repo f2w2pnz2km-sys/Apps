@@ -45,9 +45,23 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
     if (!el || opt.aus) return
     let x0 = 0, y0 = 0, dx = 0, t0 = 0
     let zustand: 'nichts' | 'pruefen' | 'aktiv' | 'abgebrochen' = 'nichts'
+    let laeuft = false // Wechsel-Animation, solange keine neue Geste
+
+    const zurueckfedern = () => {
+      el.style.willChange = ''
+      el.style.transition = 'transform .3s cubic-bezier(.2,.9,.3,1.1)'
+      el.style.transform = ''
+    }
+    /** iOS hat die Geste übernommen (touchcancel) → nichts auslösen */
+    const abbruch = () => {
+      if (zustand === 'aktiv') zurueckfedern()
+      zustand = 'nichts'
+    }
 
     const start = (e: TouchEvent) => {
-      if (e.touches.length !== 1) { zustand = 'abgebrochen'; return }
+      // zweiter Finger mitten im Wischen: zurückfedern statt schief stehen bleiben
+      if (e.touches.length !== 1) { abbruch(); zustand = 'abgebrochen'; return }
+      if (laeuft) { zustand = 'abgebrochen'; return }
       const t = e.touches[0]
       const ign = optRef.current.ignorieren
       if (!wischenErlaubt(e.target, t.clientX) || (ign && (e.target as HTMLElement).closest(ign))) { zustand = 'abgebrochen'; return }
@@ -84,8 +98,7 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
       const weit = Math.abs(dx) > breite * 0.28 || (Math.abs(dx) > 40 && tempo > 0.45)
       el.style.willChange = ''
       if (!weit || !optRef.current.kann(r)) {
-        el.style.transition = 'transform .3s cubic-bezier(.2,.9,.3,1.1)'
-        el.style.transform = ''
+        zurueckfedern()
         return
       }
       if (animationenAus()) {
@@ -95,7 +108,9 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
       }
       el.style.transition = 'transform .16s ease-in'
       el.style.transform = `translateX(${-r * breite}px)`
+      laeuft = true
       window.setTimeout(() => {
+        laeuft = false
         optRef.current.wechsel(r)
         el.style.transition = 'none'
         el.style.transform = `translateX(${r * breite * 0.35}px)`
@@ -108,12 +123,12 @@ export function useSeitenWischen<T extends HTMLElement = HTMLElement>(opt: {
     el.addEventListener('touchstart', start, { passive: true })
     el.addEventListener('touchmove', bewegen, { passive: false })
     el.addEventListener('touchend', ende)
-    el.addEventListener('touchcancel', ende)
+    el.addEventListener('touchcancel', abbruch)
     return () => {
       el.removeEventListener('touchstart', start)
       el.removeEventListener('touchmove', bewegen)
       el.removeEventListener('touchend', ende)
-      el.removeEventListener('touchcancel', ende)
+      el.removeEventListener('touchcancel', abbruch)
     }
   }, [opt.aus, el])
 

@@ -10,10 +10,10 @@ Alle Daten bleiben lokal auf dem Handy (IndexedDB).
 
 | Bereich | Inhalt |
 |---|---|
-| Heute | Ring mit gegessenen kcal und Kalorienbereich (Standard 2.800–3.200, ohne „drüber/drunter“), Makro-Balken, bis zu 2 Vorschläge passend zur Uhrzeit, Mahlzeiten, Wasser, kleine Fasten-Uhr. Höchstens ein Hinweis gleichzeitig. Links/rechts wischen = Tag wechseln, Tipp aufs Datum = Kalender, ⋯ = Tag vollständig / Notiz / kopieren |
+| Heute | Ring mit gegessenen kcal und Kalorienbereich (Standard 2.800–3.200, ohne „drüber/drunter“), Makro-Balken, bis zu 2 Vorschläge passend zur Uhrzeit, Mahlzeiten, Wasser, klein am Ring die Zeit seit der letzten Mahlzeit, am Wiege-Tag eine Karte zum Eintragen. Höchstens ein Hinweis gleichzeitig. Links/rechts wischen = Tag wechseln, Tipp aufs Datum = Kalender, ⋯ = Tag vollständig / Notiz / kopieren |
 | Erfassen | Vorschläge („Passt gerade“, Vorlagen), Foto-Scan im Vollbild, Barcode mit Live-Kamera, Suche (verzeiht Tippfehler), **Claude fragen mit Bild** / **ohne Infos**, Mahlzeit-Korb mit „Eintragen“ (direkt) oder „Prüfen“. Unbekannter Barcode → selbst anlegen und merken |
 | Verlauf | Woche / Monat / 3 Monate, Vergleich zum Zeitraum davor, Gewichtstrend, Nährstoff-Bericht (was fehlt, was ist zu viel), Essmuster, Tage „vollständig“ markieren, Tagesnotiz |
-| Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Zielgewicht mit Datum, Kalorienbereich, Wochen-Budget, Makros, Wasser, BMI, Gewichtsverlauf, Wiegungen ändern/löschen |
+| Ziele | Profil → Grundumsatz (Mifflin-St Jeor) × Aktivität ± Ziel, Zielgewicht mit Datum (geht ab einer Wiegung), Wiege-Erinnerung (Heute + Kalender-Datei), Kalorienbereich, Wochen-Budget, Makros, Wasser, BMI, Gewichtsverlauf, Wiegungen ändern/löschen |
 | Mehr | Gruppierte Liste wie die iPhone-Einstellungen mit Suche: Darstellung (Hell/Dunkel, Akzentfarbe, Schrift, Animationen, Startseite, Karten auf „Heute“, Wochenstart), Erfassen & Scan, Claude (Dauer-Hinweise, Vorschau, eigene API), Trinken (Gläser), Erinnerungen, gelernte/eigene Lebensmittel, Vorlagen, Daten & Sicherung, Hilfe |
 | Nährstoffe | Karte mit kcal/Makros antippen → Makros + 18 Mikronährstoffe mit Tagesziel (DGE) und „woher kam's“ |
 | Extras | Serie (abschaltbar), „Wie am Vortag“, Vorlagen, Mahlzeit/Tag kopieren, echter Verbrauch aus Gewicht + Essen, Profil per Link |

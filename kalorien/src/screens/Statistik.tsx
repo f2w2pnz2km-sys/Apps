@@ -234,9 +234,9 @@ export default function Statistik({ oeffneTag }: { oeffneTag: (d: string) => voi
         {mSumme > 0 ? (
           <>
             <div className="verteilung" role="img" aria-label={`Eiweiß ${pct(e4)} %, Kohlenhydrate ${pct(k4)} %, Fett ${pct(f9)} %`}>
-              <span style={{ width: `${pct(e4)}%`, background: 'var(--eiweiss)' }} />
-              <span style={{ width: `${pct(k4)}%`, background: 'var(--kh)' }} />
-              <span style={{ width: `${pct(f9)}%`, background: 'var(--fett)' }} />
+              <span style={{ width: `${(e4 / mSumme) * 100}%`, background: 'var(--eiweiss)' }} />
+              <span style={{ width: `${(k4 / mSumme) * 100}%`, background: 'var(--kh)' }} />
+              <span style={{ width: `${(f9 / mSumme) * 100}%`, background: 'var(--fett)' }} />
             </div>
             <div className="legende">
               <span><i style={{ background: 'var(--eiweiss)' }} />Eiweiß {pct(e4)} % · Ø {fmt(schnitt('eiweiss_g'))} g</span>

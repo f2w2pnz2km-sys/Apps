@@ -34,3 +34,29 @@ export function icsErstellen(liste: Erinnerung[], appUrl: string): string {
   zeilen.push('END:VCALENDAR')
   return zeilen.join('\r\n')
 }
+
+/** Wiegen alle x Tage: Hinweis am Abend davor (20 Uhr) und morgens zur Uhrzeit */
+export function icsWiegen(start: string, zeit: string, alleTage: number, appUrl: string): string {
+  const [h, m] = zeit.split(':').map(Number)
+  const d = start.replaceAll('-', '')
+  const ende = h * 60 + m + 5
+  const abendVorher = 4 * 60 + h * 60 + m // Minuten von 20 Uhr bis zum Termin
+  const stempel = new Date().toISOString().replace(/[-:]|\.\d+/g, '')
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SnapKcal//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    'UID:snapkcal-wiegen@snapkcal', // fest: neu hinzufügen soll ersetzen statt verdoppeln
+    `DTSTAMP:${stempel}`,
+    `SEQUENCE:${Math.floor(Date.now() / 60_000)}`,
+    `DTSTART:${d}T${pad(h)}${pad(m)}00`,
+    `DTEND:${d}T${pad(Math.floor(ende / 60) % 24)}${pad(ende % 60)}00`,
+    `RRULE:FREQ=DAILY;INTERVAL=${alleTage}`,
+    'SUMMARY:Morgens wiegen',
+    `DESCRIPTION:Nüchtern\\, nach dem Klo. Eintragen: ${appUrl}`,
+    `URL:${appUrl}`,
+    'TRANSP:TRANSPARENT',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Morgen früh bitte wiegen', `TRIGGER:-PT${abendVorher}M`, 'END:VALARM',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Bitte jetzt wiegen', 'TRIGGER:PT0M', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n')
+}

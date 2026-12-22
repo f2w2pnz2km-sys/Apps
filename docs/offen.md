@@ -22,6 +22,9 @@ Besonders unsicher und zuerst zu prüfen:
    nur über die Zurück-Knöpfe in der App; in Safari und auf Android über die System-Geste.
 8. **Sicherung über das Teilen-Menü:** In der Home-Bildschirm-App öffnet „Sichern“ jetzt das Teilen-Menü („In Dateien sichern“) statt eines
    Downloads. Bei großen Sicherungen mit Fotos kann iOS das Teilen ablehnen (Tipp zu lange her), dann folgt der normale Download.
+9. **Wiege-Erinnerung (`snapkcal-wiegen.ics`):** Ob iOS die Datei aus der Home-Bildschirm-App direkt im Kalender öffnet und beide Hinweise
+   (20 Uhr am Vorabend, morgens) übernimmt, ist ungeprüft. Echte Push-Mitteilungen bräuchten einen Server.
+10. **Scrollen:** `backdrop-filter` auf Karten wurde entfernt (teuer auf iOS). Der Gewinn ist auf dem iPhone nicht gemessen.
 
 ## Teilweise erledigt
 

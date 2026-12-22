@@ -319,13 +319,9 @@ button:active:not(:disabled), .btn:active, .lzeile:active { transform: scale(.97
   .kopf-zeile { margin-bottom: 8px; }
 }
 
-/* ── Fasten-Uhr, Kalorienbereich, Prognose, Bericht ── */
-.fasten-karte { display: block; width: 100%; min-height: 44px; text-align: left; color: var(--text); font-weight: 500; font-size: .92rem; padding: 10px 16px; }
-.fasten-zeile { display: flex; align-items: center; gap: 8px; }
-.fasten-zeile svg { color: var(--akzent); flex: none; }
-.fasten-zeit { flex: 1; min-width: 0; }
-.fasten-karte .balken-bahn { display: block; height: 4px; margin-top: 8px; }
-.fasten-karte .balken-fuell { display: block; height: 100%; }
+/* ── Letzte Mahlzeit, Kalorienbereich, Prognose, Bericht ── */
+.bilanz-karte { position: relative; }
+.essen-pause { position: absolute; top: 12px; right: 14px; display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ring-fg.gut { stroke: var(--gruen); }
 .ring-label.gut { fill: var(--gruen); }
 .balken.gut { fill: var(--gruen); }

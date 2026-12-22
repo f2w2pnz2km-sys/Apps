@@ -47,3 +47,10 @@ export function kalenderwoche(tag: string): number {
 export function mikroZahl(v: number) {
   return v >= 100 ? fmt(v) : v >= 10 ? fmt(v, 1) : fmt(v, v >= 1 ? 1 : 2)
 }
+
+/** Wie viele Striche der Trink-Anzeige sind voll? Ganze Gläser; bei sehr vielen Gläsern anteilig zum Ziel. */
+export function volleGlaeser(getrunken: number, glasMl: number, zielMl: number, striche: number): number {
+  if (getrunken >= zielMl) return striche
+  const n = zielMl / glasMl > striche + 0.5 ? (getrunken / zielMl) * striche : getrunken / glasMl
+  return Math.min(striche, Math.floor(n + 0.01))
+}

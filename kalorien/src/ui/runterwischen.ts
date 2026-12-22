@@ -20,8 +20,12 @@ export function useRunterwischen<T extends HTMLElement = HTMLDivElement>(zu: () 
     let startY = 0, startX = 0, letztY = 0, letztT = 0, tempo = 0, dy = 0
     let darf = false, entschieden = false, aktiv = false
 
+    const zurueckfedern = () => {
+      el.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1.15)'
+      el.style.transform = ''
+    }
     const start = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return
+      if (e.touches.length !== 1) { abbruch(); return }
       const t = e.touches[0]
       const ziel = e.target as HTMLElement
       startY = letztY = t.clientY
@@ -70,22 +74,25 @@ export function useRunterwischen<T extends HTMLElement = HTMLDivElement>(zu: () 
           hg.style.opacity = '0'
         }
         window.setTimeout(() => zuRef.current(), 190)
-      } else {
-        el.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1.15)'
-        el.style.transform = ''
-      }
+      } else zurueckfedern()
+      el.style.willChange = ''
+    }
+    /** iOS hat die Geste übernommen → offen lassen */
+    const abbruch = () => {
+      if (aktiv) zurueckfedern()
+      aktiv = darf = false
       el.style.willChange = ''
     }
 
     el.addEventListener('touchstart', start, { passive: true })
     el.addEventListener('touchmove', bewegen, { passive: false })
     el.addEventListener('touchend', ende)
-    el.addEventListener('touchcancel', ende)
+    el.addEventListener('touchcancel', abbruch)
     return () => {
       el.removeEventListener('touchstart', start)
       el.removeEventListener('touchmove', bewegen)
       el.removeEventListener('touchend', ende)
-      el.removeEventListener('touchcancel', ende)
+      el.removeEventListener('touchcancel', abbruch)
     }
   }, [])
 

@@ -102,7 +102,7 @@ export function herunterladen(inhalt: BlobPart, typ: string, name: string) {
   a.href = URL.createObjectURL(new Blob([inhalt], { type: typ }))
   a.download = name
   a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000) // iOS fragt erst nach, die Datei muss so lange da sein
 }
 
 export const heuteStr = () => datumKey()

@@ -153,18 +153,20 @@ export interface Einstellungen {
   bereich_an: boolean
   bereich_von: number
   bereich_bis: number
-  /** Fasten-Uhr: angepeilte Stunden ohne Essen */
-  fasten_stunden: number
+  /** klein am Ring: wie lange die letzte Mahlzeit her ist */
+  pause_zeigen: boolean
+  /** Ans Wiegen erinnern: alle x Tage (0 = aus) und Uhrzeit morgens */
+  wiegen_alle: number
+  wiegen_zeit: string
   /** Wasserziel selbst festgelegt → nicht aus dem Profil überschreiben */
   wasser_eigen: boolean
 }
 
 export type Akzent = 'aurora' | 'lila' | 'tuerkis' | 'pink' | 'gruen' | 'orange'
-export type HeuteKarte = 'bilanz' | 'vorschlaege' | 'wasser' | 'mahlzeiten' | 'alkohol' | 'fasten'
+export type HeuteKarte = 'bilanz' | 'vorschlaege' | 'wasser' | 'mahlzeiten' | 'alkohol'
 export const HEUTE_KARTEN: { id: HeuteKarte; name: string }[] = [
   { id: 'bilanz', name: 'Kalorien & Makros' },
   { id: 'vorschlaege', name: 'Vorschläge' },
-  { id: 'fasten', name: 'Fasten-Uhr' },
   { id: 'mahlzeiten', name: 'Mahlzeiten' },
   { id: 'wasser', name: 'Wasser' },
   { id: 'alkohol', name: 'Alkohol & Koffein' },
@@ -214,13 +216,15 @@ export const STANDARD_EINSTELLUNGEN: Einstellungen = {
   bereich_an: true,
   bereich_von: 2800,
   bereich_bis: 3200,
-  fasten_stunden: 16,
+  pause_zeigen: true,
+  wiegen_alle: 7,
+  wiegen_zeit: '07:00',
   wasser_eigen: false,
 }
 
 /** Gruppen für „Auf Standard zurücksetzen“ in den Einstellungen */
 export const EINSTELLUNGS_GRUPPEN = {
-  darstellung: ['design', 'akzent', 'schrift', 'animationen', 'startseite', 'heute_karten', 'wochenstart', 'vorschlaege_heute', 'serie_zeigen'],
+  darstellung: ['design', 'akzent', 'schrift', 'animationen', 'startseite', 'heute_karten', 'wochenstart', 'vorschlaege_heute', 'serie_zeigen', 'pause_zeigen'],
   erfassen: ['auto_scan', 'leuchten', 'fotos_speichern', 'foto_qualitaet', 'uhrzeiten'],
   claude: ['claude_hinweise'],
   trinken: ['glaeser'],
@@ -375,7 +379,8 @@ export async function ladeEinstellungen(): Promise<Einstellungen> {
 
 /** Neue Karten aus Updates in die gespeicherte Reihenfolge einsortieren (hinter ihren üblichen Vorgänger) */
 export function kartenErgaenzen(karten: Einstellungen['heute_karten']): Einstellungen['heute_karten'] {
-  const aus = [...karten]
+  // nicht mehr vorhandene Karten (alte Fasten-Karte) weglassen
+  const aus = karten.filter((x) => HEUTE_KARTEN.some((k) => k.id === x.id))
   HEUTE_KARTEN.forEach((k, i) => {
     if (aus.some((x) => x.id === k.id)) return
     const vor = i ? aus.findIndex((x) => x.id === HEUTE_KARTEN[i - 1].id) : -1

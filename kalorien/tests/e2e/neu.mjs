@@ -1,4 +1,4 @@
-// End-to-End: Kalorienbereich, Fasten-Uhr, Zielgewicht, Wiegungen, Barcode anlegen, Bericht
+// End-to-End: Kalorienbereich, letzte Mahlzeit, Zielgewicht, Wiegungen, Barcode anlegen, Bericht
 // Start: npm run build && node tests/e2e/neu.mjs
 import { join } from 'node:path'
 import { AUSGABE, chromium, einstellungen, fehlerAnzahl, neueSeite, pruefe, server, start, tabelle, testdaten, URL } from './hilfen.mjs'
@@ -9,7 +9,7 @@ const shot = (p, name) => p.screenshot({ path: join(AUSGABE, `neu-${name}.png`) 
 const warte = (p, ms = 350) => p.waitForTimeout(ms)
 const tab = async (p, name) => { await p.getByRole('button', { name, exact: true }).last().click(); await warte(p, 500) }
 
-/** Eintrag heute, damit Ring und Fasten-Uhr etwas zu tun haben */
+/** Eintrag heute, damit Ring und letzte Mahlzeit etwas zu tun haben */
 const heuteEssen = (p) => p.evaluate(async () => {
   const req = indexedDB.open('snapkcal'); await new Promise((r) => (req.onsuccess = r))
   const db = req.result, tx = db.transaction(['eintraege', 'gewicht'], 'readwrite')
@@ -40,10 +40,10 @@ async function lauf(name, opt, voll) {
   const installWeg = p.getByLabel('Hinweis ausblenden')
   if (await installWeg.count()) { await installWeg.click(); await warte(p) }
 
-  // Fasten-Uhr: ohne Einschalten da, klein
-  pruefe(/ohne Essen/.test(await p.locator('.fasten-karte').innerText()), `${name}: Fasten-Uhr läuft von selbst`)
-  const hoehe = (await p.locator('.fasten-karte').boundingBox()).height
-  pruefe(hoehe <= 64, `${name}: Fasten-Uhr ist klein (${Math.round(hoehe)} px)`)
+  // Letzte Mahlzeit: nur klein am Rand, ohne den Ring zu berühren
+  const pause = p.locator('.essen-pause')
+  const pb = await pause.boundingBox(), rb = await p.locator('.bilanz-karte .ring').boundingBox()
+  pruefe(/min/.test(await pause.innerText()) && pb.height <= 20 && pb.width <= 95 && (pb.x >= rb.x + rb.width * 0.8 || pb.y + pb.height <= rb.y), `${name}: Zeit seit Essen klein am Rand (${Math.round(pb.width)}×${Math.round(pb.height)} px)`)
 
   // Kalorienbereich
   const ring = () => p.locator('.bilanz-karte').innerText()
@@ -62,7 +62,7 @@ async function lauf(name, opt, voll) {
 
   // Ziele
   await tab(p, 'Ziele')
-  await p.getByLabel(/^Zielgewicht/).fill('80'); await warte(p)
+  await p.getByLabel('Dein Zielgewicht').fill('80'); await warte(p)
   await warte(p, 1200)
   const e = await einstellungen(p)
   pruefe(e.zielgewicht_kg === 80, `${name}: Zielgewicht gespeichert`)
@@ -155,9 +155,114 @@ async function fehlerbehebungen() {
   await ctx.close()
 }
 
+const wiegung = (p, vorTagen, kg) => p.evaluate(async ([v, kg]) => {
+  const req = indexedDB.open('snapkcal'); await new Promise((r) => (req.onsuccess = r))
+  const tx = req.result.transaction('gewicht', 'readwrite'), d = new Date(); d.setDate(d.getDate() - v)
+  tx.objectStore('gewicht').clear(); tx.objectStore('gewicht').put({ datum: d.toLocaleDateString('sv'), kg })
+  await new Promise((r) => (tx.oncomplete = r)); req.result.close()
+}, [vorTagen, kg])
+
+/** Zielgewicht mit einer Wiegung (auch bei „Halten“), Wiege-Erinnerung auf „Heute“ und als Kalender-Datei */
+async function wiegen() {
+  const { ctx, p } = await neueSeite(browser, { acceptDownloads: true })
+  p.setDefaultTimeout(6000)
+  await start(p); await wiegung(p, 7, 85)
+  await p.goto(`${URL}#profil=m,180,85,1995-05-05,1.55,halten`); await p.reload(); await warte(p, 900)
+  pruefe(await p.getByRole('heading', { name: 'Heute wiegen' }).count() === 1, 'Wiege-Tag: Karte auf „Heute“')
+  await shot(p, 'wiege-tag')
+  await p.getByLabel('Heutiges Gewicht in kg').fill('84,6'); await p.getByRole('button', { name: 'Eintragen', exact: true }).click(); await warte(p, 600)
+  pruefe((await tabelle(p, 'gewicht')).some((x) => x.kg === 84.6) && (await einstellungen(p)).gewicht_kg === 84.6, 'Gewicht direkt auf „Heute“ eingetragen')
+  pruefe(await p.getByRole('heading', { name: 'Heute wiegen' }).count() === 0, 'Danach ist die Karte weg')
+  await wiegung(p, 0, 84.6)
+  await tab(p, 'Ziele')
+  await p.getByLabel('Dein Zielgewicht').fill('80'); await warte(p, 1200)
+  pruefe((await einstellungen(p)).zielgewicht_kg === 80 && await p.getByText(/nur ein Beispiel/).count() === 1, 'Zielgewicht mit nur einer Wiegung und Ziel „Halten“')
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'In den Kalender' }).click()])
+  pruefe(dl.suggestedFilename() === 'snapkcal-wiegen.ics', 'Kalender-Datei fürs Wiegen')
+  await p.getByLabel('Dein Zielgewicht').scrollIntoViewIfNeeded(); await shot(p, 'zielgewicht')
+  // Am Abend davor (Uhr auf 18:00 stellen)
+  await wiegung(p, 6, 84.6)
+  const abend = new Date(); abend.setHours(18, 0)
+  await p.clock.setFixedTime(abend); await p.reload(); await p.waitForTimeout(900)
+  pruefe(await p.getByText('Morgen früh bitte wiegen').count() === 1, 'Abends davor: „Morgen früh bitte wiegen“')
+  pruefe(!p.konsole.length, `Wiegen: keine Konsolenfehler ${p.konsole.join(' | ')}`)
+  await ctx.close()
+}
+
+/** Finger-Ereignisse von Hand: zweiter Finger, abgebrochene Geste */
+const geste = (p, x, y, dx, ende) => p.evaluate(async ({ x, y, dx, ende }) => {
+  const z = document.elementFromPoint(x, y)
+  const t = (id, cx) => new Touch({ identifier: id, target: z, clientX: cx, clientY: y })
+  const f = (typ, l) => z.dispatchEvent(new TouchEvent(typ, { bubbles: true, cancelable: true, touches: l, changedTouches: l }))
+  f('touchstart', [t(1, x)])
+  for (let i = 1; i <= 6; i++) { f('touchmove', [t(1, x + (dx * i) / 6)]); await new Promise((r) => setTimeout(r, 16)) }
+  if (ende === 'zwei') { f('touchstart', [t(1, x + dx), t(2, x)]); f('touchend', []) } else f(ende, [])
+  await new Promise((r) => setTimeout(r, 900))
+}, { x, y, dx, ende })
+
+async function gestenUndBalken() {
+  const { ctx, p } = await neueSeite(browser)
+  p.setDefaultTimeout(6000)
+  await start(p); await testdaten(p, 9, 3); await heuteEssen(p); await p.reload(); await warte(p, 900)
+  const titel = () => p.locator('.tag-titel h1').innerText()
+  const versatz = (sel) => p.locator(sel).first().evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41)
+  await geste(p, 200, 300, 180, 'touchcancel')
+  pruefe(await titel() === 'Heute' && Math.abs(await versatz('.wisch-flaeche')) < 1, 'Abgebrochene Geste wechselt den Tag nicht')
+  await geste(p, 200, 300, 180, 'zwei')
+  pruefe(await titel() === 'Heute' && Math.abs(await versatz('.wisch-flaeche')) < 1, 'Zweiter Finger: Seite federt zurück')
+  await geste(p, 100, 300, 180, 'touchend')
+  pruefe(await titel() === 'Gestern' && Math.abs(await versatz('.wisch-flaeche')) < 1, 'Normales Wischen wechselt den Tag und steht gerade')
+  await geste(p, 300, 300, -180, 'touchend')
+  pruefe(await titel() === 'Heute', 'Und wieder zurück')
+  // Zeile: Löschen ohne kurzes Aufblitzen
+  const z = p.locator('.wisch-zeile', { hasText: 'Nudeln' }); await z.evaluate((e) => e.scrollIntoView({ block: 'center' })); await warte(p)
+  const b = await z.boundingBox()
+  await geste(p, b.x + 250, b.y + 30, -120, 'touchcancel')
+  pruefe(await z.count() === 1 && Math.abs(await versatz('.wisch-zeile .eintrag')) < 1, 'Zeile: abgebrochenes Wischen löscht nicht')
+  await p.evaluate(() => {
+    window.blitz = 0
+    const lauf = () => { const e = [...document.querySelectorAll('.wisch-zeile')].find((x) => x.textContent.includes('Nudeln'))?.querySelector('.eintrag'); if (e && window.weg && Math.abs(new DOMMatrix(getComputedStyle(e).transform).m41) < 5) window.blitz++; if (e && Math.abs(new DOMMatrix(getComputedStyle(e).transform).m41) > 250) window.weg = true; requestAnimationFrame(lauf) }
+    lauf()
+  })
+  await geste(p, b.x + 250, b.y + 30, -200, 'touchend')
+  pruefe(await z.count() === 0 && await p.evaluate(() => window.weg && !window.blitz), 'Gelöschte Zeile blitzt nicht nochmal auf')
+  await p.getByRole('button', { name: 'Rückgängig' }).click(); await warte(p, 900)
+  // Balken und Ring gegen die Zahlen
+  await p.evaluate(() => scrollTo(0, 0))
+  const falsch = await p.evaluate(() => [...document.querySelectorAll('.makros > div')].flatMap((d) => {
+    const m = d.querySelector('[role=meter]'), soll = Math.min(1, m.ariaValueNow / m.ariaValueMax)
+    const ist = m.firstElementChild.getBoundingClientRect().width / m.getBoundingClientRect().width
+    return Math.abs(soll - ist) > 0.02 ? [`${m.ariaLabel} ${soll} ${ist}`] : []
+  }))
+  pruefe(!falsch.length, `Makro-Balken stimmen ${falsch.join(', ')}`)
+  const ring = await p.locator('.ring-fg').evaluate((r) => parseFloat(getComputedStyle(r).strokeDasharray) / (2 * Math.PI * 74))
+  pruefe(Math.abs(ring - 700 / 2800) < 0.01, `Ring stimmt (${(ring * 100).toFixed(1)} %)`)
+  await p.locator('.bilanz-karte').click(); await warte(p, 1000)
+  const mikro = await p.evaluate(() => {
+    const zahl = (t) => parseFloat(t.replace(/\./g, '').replace(',', '.'))
+    return [...document.querySelectorAll('.blatt .mikro-zeile')].flatMap((d) => {
+      const n = d.querySelector('.mikro-wert').innerText.match(/[\d.,]+/g).map(zahl), bahn = d.querySelector('.balken-bahn')
+      const ziel = n.at(-1), soll = Math.min(1, n[0] / ziel), ist = bahn.firstElementChild.getBoundingClientRect().width / bahn.getBoundingClientRect().width
+      return Math.abs(soll - ist) > 0.04 ? [`${d.innerText.replace(/\n/g, ' ')} soll ${soll.toFixed(2)} ist ${ist.toFixed(2)}`] : []
+    })
+  })
+  pruefe(!mikro.length, `Nährstoff-Balken stimmen ${mikro.slice(0, 4).join(' | ')}`)
+  await geste(p, 200, 60, 0, 'touchcancel')
+  await p.getByRole('dialog').getByLabel('Schließen').click(); await warte(p, 500)
+  await p.getByRole('button', { name: /^Glas Wasser, 250 ml/ }).click(); await warte(p, 500)
+  pruefe(await p.locator('.wasser-glaeser .voll').count() === 1, 'Ein Glas = ein Strich')
+  await tab(p, 'Verlauf')
+  const saeulen = await p.locator('.diagramm').first().evaluate((s) => { const h = [...s.querySelectorAll('rect.balken')].map((r) => +r.getAttribute('height')); return h.at(-1) / h[0] })
+  pruefe(Math.abs(saeulen - 700 / 1690) < 0.02, `Säulen im Verlauf stimmen (${saeulen.toFixed(2)})`)
+  pruefe(!p.konsole.length, `Gesten: keine Konsolenfehler ${p.konsole.join(' | ')}`)
+  await ctx.close()
+}
+
 // Unabhängige Läufe gleichzeitig
 const l = await Promise.allSettled([
   fehlerbehebungen(),
+  wiegen(),
+  gestenUndBalken(),
   lauf('390-dark', {}, true),
   lauf('375-light', { breite: 375, hoehe: 667, schema: 'light' }, false),
   lauf('430-dark', { breite: 430, hoehe: 932 }, false),

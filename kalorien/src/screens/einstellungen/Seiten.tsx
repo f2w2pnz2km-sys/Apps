@@ -76,6 +76,7 @@ export function Darstellung({ e }: { e: Einstellungen }) {
             } />
         ))}
         <SchalterZeile name="Vorschläge unter dem Ring" unter="Höchstens 2, passend zur Uhrzeit" an={e.vorschlaege_heute} setAn={(vorschlaege_heute) => setzen({ vorschlaege_heute })} />
+        <SchalterZeile name="Zeit seit der letzten Mahlzeit" unter="Klein oben am Ring" an={e.pause_zeigen} setAn={(pause_zeigen) => setzen({ pause_zeigen })} />
         <SchalterZeile name="Serie anzeigen" unter="„5 Tage in Folge“" an={e.serie_zeigen} setAn={(serie_zeigen) => setzen({ serie_zeigen })} />
       </ListeGruppe>
       <Zuruecksetzen gruppe="darstellung" name="Darstellung" />

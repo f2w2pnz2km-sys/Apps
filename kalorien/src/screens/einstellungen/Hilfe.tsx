@@ -23,8 +23,9 @@ export default function Hilfe() {
       </ListeGruppe>
       <ListeGruppe titel="Tagesziel">
         <Punkt titel="Kalorienbereich">Dein Tag hat einen Bereich (z. B. 2.800 bis 3.200 kcal) statt einer harten Grenze. Einstellen unter „Ziele“.</Punkt>
-        <Punkt titel="Zielgewicht">Unter „Ziele“ eintragen. Ab 4 Wiegungen über mindestens 2 Wochen rechnet die App aus, wann du es etwa schaffst.</Punkt>
-        <Punkt titel="Fasten-Uhr">Zählt von selbst ab deinem letzten Eintrag mit Kalorien. Antippen: Stunden ändern oder ausblenden.</Punkt>
+        <Punkt titel="Zielgewicht">Unter „Ziele“ → Gewicht. Dein echtes Datum gibt es ab 4 Wiegungen über mindestens 2 Wochen, bis dahin eine Beispielrechnung.</Punkt>
+        <Punkt titel="Letzte Mahlzeit">Oben rechts am Ring steht klein, wie lange dein letztes Essen her ist. Ausschalten: Mehr → Darstellung.</Punkt>
+        <Punkt titel="Ans Wiegen erinnern">Unter „Ziele“ → Gewicht: Abstand und Uhrzeit wählen, dann „In den Kalender“. Am Wiege-Tag erinnert dich auch „Heute“.</Punkt>
       </ListeGruppe>
       <ListeGruppe titel="Foto-Scan">
         <Punkt titel="So geht's">Foto oder Galerie → das Bild wird groß, die Erkennung startet von selbst. Die helle Box zeigt, welcher Ausschnitt gerade geprüft wird.</Punkt>

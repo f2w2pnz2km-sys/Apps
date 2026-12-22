@@ -1,15 +1,17 @@
-// Tagesziel, Fasten-Uhr, Prognose, Nährstoff-Bericht
+// Tagesziel, letzte Mahlzeit, Prognose, Wiegen, Nährstoff-Bericht
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { STANDARD_EINSTELLUNGEN, db, favoritMerken, kartenErgaenzen, type Eintrag, type Einstellungen, type Gewicht } from '../../src/db'
 import { mitBerechnetenZielen } from '../../src/bedarf'
 import { bereich, zielFuerTag } from '../../src/tagesziel'
-import { dauerText, fastenStand } from '../../src/fasten'
+import { dauerText, letzteMahlzeit } from '../../src/fasten'
 import { prognose, trendProWoche } from '../../src/prognose'
 import { naehrstoffBericht } from '../../src/naehrstoffBericht'
 import { ausOff } from '../../src/erkennung/barcode'
 import { LM_NACH_ID } from '../../src/erkennung/lebensmittel'
-import { tagVerschieben } from '../../src/ui/format'
+import { icsWiegen } from '../../src/erinnerung'
+import { naechstesWiegen } from '../../src/wiegen'
+import { tagVerschieben, volleGlaeser } from '../../src/ui/format'
 
 const profil: Einstellungen = { ...STANDARD_EINSTELLUNGEN, geschlecht: 'm', groesse_cm: 180, gewicht_kg: 85, geburtsdatum: '1995-05-05', aktivitaet: 1.55, ziel: 'abnehmen', kcal_ziel: 2300, kohlenhydrate_ziel_g: 250 }
 const essen = (datum: string, kcal: number, mehr: Partial<Eintrag> = {}) => ({ datum, kcal, name: 'Test', typ: 'Mittag', eiweiss_g: 0, kohlenhydrate_g: 0, fett_g: 0, zeitpunkt: 0, ...mehr }) as Eintrag
@@ -45,24 +47,23 @@ describe('Ziele', () => {
     expect(mitBerechnetenZielen({ ...e, wasser_eigen: false }).wasser_ziel_ml).not.toBe(1234)
   })
   it('neue Karten kommen in die gespeicherte Reihenfolge, alte Wahl bleibt', () => {
-    const k = kartenErgaenzen([{ id: 'wasser', an: false }, { id: 'bilanz', an: true }, { id: 'mahlzeiten', an: true }])
+    const k = kartenErgaenzen([{ id: 'wasser', an: false }, { id: 'bilanz', an: true }, { id: 'mahlzeiten', an: true }, { id: 'fasten', an: true } as never])
     expect(k.find((x) => x.id === 'wasser')?.an).toBe(false)
-    expect(k.find((x) => x.id === 'fasten')?.an).toBe(true)
+    expect(k.some((x) => (x.id as string) === 'fasten')).toBe(false) // alte Karte fällt weg
+    expect(k.some((x) => x.id === 'alkohol')).toBe(true)
     expect(new Set(k.map((x) => x.id)).size).toBe(k.length)
     expect(k.findIndex((x) => x.id === 'wasser')).toBeLessThan(k.findIndex((x) => x.id === 'bilanz'))
   })
 })
 
-describe('Fasten-Uhr', () => {
+describe('Letzte Mahlzeit', () => {
   const H = 3600_000, T = new Date('2026-01-07T12:00:00').getTime()
   it('zählt ab der letzten Mahlzeit, schwarzer Kaffee zählt nicht', () => {
-    const s = fastenStand([{ zeitpunkt: T - 16 * H, kcal: 600 }, { zeitpunkt: T - 22 * H, kcal: 500 }, { zeitpunkt: T - 2 * H, kcal: 4 }], 16, T)!
-    expect(s.letzte).toBe(T - 16 * H)
-    expect(s.ziel).toBe(T)
+    expect(letzteMahlzeit([{ zeitpunkt: T - 16 * H, kcal: 600 }, { zeitpunkt: T - 22 * H, kcal: 500 }, { zeitpunkt: T - 2 * H, kcal: 4 }], T)).toBe(T - 16 * H)
   })
   it('ohne aktuelle Einträge nichts', () => {
-    expect(fastenStand([], 16, T)).toBeUndefined()
-    expect(fastenStand([{ zeitpunkt: T - 50 * H, kcal: 500 }], 16, T)).toBeUndefined()
+    expect(letzteMahlzeit([], T)).toBeUndefined()
+    expect(letzteMahlzeit([{ zeitpunkt: T - 50 * H, kcal: 500 }], T)).toBeUndefined()
   })
   it('Dauer lesbar', () => { expect(dauerText(65 * 60_000)).toBe('1 h 05 min'); expect(dauerText(59 * 60_000)).toBe('59 min') })
 })
@@ -72,18 +73,45 @@ describe('Prognose', () => {
   const reihe = (proTag: number, n = 28): Gewicht[] => Array.from({ length: n }, (_, i) => ({ datum: tagVerschieben(HEUTE, i - n + 1), kg: 90 + proTag * i }))
   it('misst den Trend pro Woche', () => { expect(trendProWoche(reihe(-0.1), HEUTE)).toBeCloseTo(-0.7, 5) })
   it('rechnet Datum aus dem Trend', () => {
-    const p = prognose(reihe(-0.1), { zielgewicht_kg: 80, ziel: 'abnehmen' }, HEUTE)!
+    const p = prognose(reihe(-0.1), 80, HEUTE)!
     expect(p.art).toBe('trend')
     expect(p.datum! > HEUTE).toBe(true)
   })
-  it('zu wenig Wiegungen → nach Plan; falsche Richtung; erreicht', () => {
-    expect(prognose(reihe(0, 2), { zielgewicht_kg: 80, ziel: 'abnehmen' }, HEUTE)?.art).toBe('plan')
-    // mit Kalorienbereich gibt es keinen Plan → kein erfundenes Datum
-    expect(prognose(reihe(0, 2), { zielgewicht_kg: 80, ziel: 'abnehmen', bereich_an: true }, HEUTE)).toMatchObject({ art: 'zu-wenig' })
-    expect(prognose(reihe(0.1), { zielgewicht_kg: 80, ziel: 'abnehmen' }, HEUTE)?.art).toBe('falsche-richtung')
-    expect(prognose(reihe(0), { zielgewicht_kg: 80, ziel: 'abnehmen' }, HEUTE)?.art).toBe('unklar')
-    expect(prognose(reihe(-0.1), { zielgewicht_kg: 89, ziel: 'abnehmen' }, HEUTE)?.art).toBe('erreicht')
-    expect(prognose(reihe(-0.1), { zielgewicht_kg: 0, ziel: 'abnehmen' }, HEUTE)).toBeUndefined()
+  it('geht schon mit einer Wiegung – als Beispiel, ab- und aufwärts', () => {
+    expect(prognose(reihe(0, 1), 85, HEUTE)).toMatchObject({ art: 'beispiel', rest: 5, datum: tagVerschieben(HEUTE, 70) })
+    expect(prognose(reihe(0, 1), 95, HEUTE)).toMatchObject({ art: 'beispiel', rest: 5, proWoche: 0.25 })
+  })
+  it('falsche Richtung, kaum Bewegung, erreicht', () => {
+    expect(prognose(reihe(0.1), 80, HEUTE)?.art).toBe('falsche-richtung')
+    expect(prognose(reihe(0), 80, HEUTE)?.art).toBe('unklar')
+    expect(prognose(reihe(-0.1), 89, HEUTE)?.art).toBe('erreicht')
+    expect(prognose(reihe(-0.1), 0, HEUTE)).toBeUndefined()
+  })
+})
+
+describe('Ans Wiegen erinnern', () => {
+  it('nächster Termin', () => {
+    expect(naechstesWiegen('2026-03-01', 7, '2026-03-02')).toBe('2026-03-08')
+    expect(naechstesWiegen('2026-01-01', 7, '2026-03-02')).toBe('2026-03-02')
+    expect(naechstesWiegen(undefined, 7, '2026-03-02')).toBe('2026-03-02')
+    expect(naechstesWiegen('2026-03-01', 0, '2026-03-02')).toBeUndefined()
+  })
+  it('Kalender-Datei: Hinweis abends um 20 Uhr und morgens', () => {
+    const ics = icsWiegen('2026-03-08', '06:30', 7, 'https://x/')
+    expect(ics).toContain('DTSTART:20260308T063000')
+    expect(ics).toContain('INTERVAL=7')
+    expect(ics).toContain('TRIGGER:-PT630M')
+    expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(2)
+    expect(ics).toMatch(/DTSTAMP:\d{8}T\d{6}Z/)
+  })
+})
+
+describe('Trink-Anzeige', () => {
+  it('nur ganze Gläser, am Ziel voll, bei vielen Gläsern anteilig', () => {
+    expect(volleGlaeser(125, 250, 3000, 12)).toBe(0)
+    expect(volleGlaeser(250, 250, 3100, 12)).toBe(1)
+    expect(volleGlaeser(2975, 250, 2975, 12)).toBe(12)
+    expect(volleGlaeser(1500, 100, 3000, 16)).toBe(8)
   })
 })
 

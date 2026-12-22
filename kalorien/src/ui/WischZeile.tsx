@@ -10,9 +10,9 @@ const LANG = 480 // ms
 export default function WischZeile({ children, links, rechts, lang, klick, label }: {
   children: ReactNode
   /** nach links gewischt (Löschen) */
-  links?: () => void
+  links?: () => void | Promise<unknown>
   /** nach rechts gewischt (Nochmal) */
-  rechts?: () => void
+  rechts?: () => void | Promise<unknown>
   lang?: () => void
   klick: () => void
   label: string
@@ -36,8 +36,9 @@ export default function WischZeile({ children, links, rechts, lang, klick, label
       h.dataset.richtung = ''
     }
     const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1) { abbruch(); zustand = 'aus'; return }
       const t = e.touches[0]
-      if (e.touches.length !== 1 || !wischenErlaubt(e.target, t.clientX)) { zustand = 'aus'; return }
+      if (!wischenErlaubt(e.target, t.clientX)) { zustand = 'aus'; return }
       x0 = t.clientX; y0 = t.clientY; dx = 0
       zustand = 'pruefen'
       unterdruecken.current = false
@@ -79,7 +80,13 @@ export default function WischZeile({ children, links, rechts, lang, klick, label
       if (weit && aktion) {
         el.style.transition = 'transform .18s ease-in'
         el.style.transform = `translateX(${dx < 0 ? -h.offsetWidth : h.offsetWidth}px)`
-        window.setTimeout(() => { aktion(); zuruecksetzen(false) }, 170)
+        // Gelöschtes erst zurücksetzen, wenn die Liste neu gezeichnet ist (sonst blitzt die Zeile kurz auf)
+        const loescht = dx < 0
+        window.setTimeout(async () => {
+          await aktion()
+          if (loescht) await new Promise((r) => setTimeout(r, 400))
+          zuruecksetzen(!loescht)
+        }, 170)
       } else zuruecksetzen()
     }
     const abbruch = () => { clearTimeout(timer); if (zustand === 'aktiv') zuruecksetzen(); zustand = 'nichts' }
@@ -102,7 +109,7 @@ export default function WischZeile({ children, links, rechts, lang, klick, label
       <div className="wisch-hinten wisch-links" aria-hidden="true">Löschen <Icon name="muell" size={20} /></div>
       <button ref={inhalt} className="eintrag" aria-label={label}
         onClick={() => { if (unterdruecken.current) { unterdruecken.current = false; return } klick() }}
-        onContextMenu={(e) => { if (lang) { e.preventDefault(); lang() } }}>
+        onContextMenu={(e) => { if (lang) { e.preventDefault(); if (!unterdruecken.current) lang() } }}>
         {children}
       </button>
     </div>

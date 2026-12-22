@@ -72,7 +72,8 @@ const KOFFEIN: Record<string, number> = {
   'club-mate': 20, 'mate-tee': 15, kaffee: 40, 'kaffee-milch': 30, espresso: 200, cappuccino: 30, latte: 25,
   'latte-macchiato': 25, milchkaffee: 30, 'flat-white': 60, mocca: 25, 'caramel-latte': 22, eiskaffee: 20,
   'kaffee-zucker': 35, 'cold-brew': 60, 'iced-latte': 25, 'kaffee-hafer': 30, 'kaffee-becher': 25, 'matcha-latte': 20,
-  tee: 15, 'tee-zucker': 15, eistee: 8, 'eistee-discounter': 8, 'lipton-peach': 8, 'lipton-lemon': 8, 'lipton-green': 8,
+  // normaler Tee = Kräuter/Früchte → kein Koffein; nur Schwarz- und Grüntee haben welches
+  'tee-schwarz': 20, 'tee-gruen': 14, eistee: 8, 'eistee-discounter': 8, 'lipton-peach': 8, 'lipton-lemon': 8, 'lipton-green': 8,
   'lipton-zero': 8, 'fuze-peach': 7, 'fuze-lemon': 7, 'fuze-green': 7, 'fuze-zero': 7, 'arizona-green': 7,
   'arizona-peach': 7, 'arizona-lemon': 7, 'arizona-palmer': 5, 'arizona-pomegranate': 7, 'arizona-blueberry': 7,
   'arizona-zero': 7, kakao: 2, 'bubble-tea': 10,

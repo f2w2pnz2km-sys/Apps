@@ -94,7 +94,9 @@ cold-brew;Cold Brew;cold brew coffee|kalter kaffee;;2;0.2;0.3;0;300;;D;
 iced-latte;Iced Latte;eis latte|iced latte macchiato|eiskaffee ohne eis|ice latte;;40;2;3.5;1.8;400;;D;Becher=400/Grande=470
 kaffee-hafer;Kaffee mit Hafermilch;hafer latte|oat latte|hafer cappuccino|cappuccino hafer;;30;0.6;3.5;1.3;250;;D;Tasse=250
 eistee-selbst;Eistee selbstgemacht;eistee ohne zucker|ungesüßter eistee;;3;0;0.6;0;300;;D;
-mate-tee;Mate-Tee;mate tee|yerba mate|rooibos|chai tee|ingwertee|kamillentee|fencheltee;;1;0;0.2;0;250;;D;Tasse=250/Kanne=1000
+mate-tee;Mate-Tee;mate tee|yerba mate;;1;0;0.2;0;250;;D;Tasse=250/Kanne=1000
+tee-schwarz;Schwarzer Tee;schwarztee|schwarz tee|earl grey|english breakfast|darjeeling|assam tee|chai tee|ostfriesentee;;1;0;0.2;0;250;;D;Tasse=250/Becher=300/Kanne=1000
+tee-gruen;Grüner Tee;grüntee|grün tee|sencha|jasmintee|weißer tee;;1;0;0.2;0;250;;D;Tasse=250/Becher=300/Kanne=1000
 
 # Milch & Milchdrinks
 ayran;Ayran;ayran trinkjoghurt|yayla ayran;;35;1.7;2.4;1.8;250;;D;Becher=250

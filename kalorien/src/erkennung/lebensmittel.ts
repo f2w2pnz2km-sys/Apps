@@ -242,7 +242,7 @@ const ZEILEN: Zeile[] = [
   ['espresso', 'Espresso', 'ristretto', 'an espresso', 2, 0.1, 0.3, 0.2, 30, undefined, D],
   ['cappuccino', 'Cappuccino', '', 'a cappuccino', 35, 2, 3, 1.8, 200, undefined, D],
   ['latte', 'Latte Macchiato', 'latte macchiato|latte|caffè latte|chai latte', 'a latte macchiato', 45, 2.5, 3.5, 2.2, 300, undefined, D],
-  ['tee', 'Tee', 'kräutertee|früchtetee|grüner tee|schwarztee|pfefferminztee', 'a cup of tea', 1, 0, 0.2, 0, 250, undefined, D],
+  ['tee', 'Tee', 'kräutertee|früchtetee|pfefferminztee|kamillentee|fencheltee|ingwertee|rooibos|rooibostee|hagebuttentee', 'a cup of tea', 1, 0, 0.2, 0, 250, undefined, D],
   ['milch', 'Milch (3,5 %)', 'vollmilch|frischmilch', 'a glass of milk', 64, 3.3, 4.8, 3.5, 250, undefined, D],
   ['milch-fettarm', 'Milch (1,5 %)', 'fettarme milch|h-milch', '', 47, 3.4, 4.9, 1.5, 250, undefined, D],
   ['hafermilch', 'Haferdrink', 'hafermilch|haferdrink|sojamilch|mandelmilch|pflanzendrink', '', 45, 0.5, 7, 1.5, 250, undefined, D],

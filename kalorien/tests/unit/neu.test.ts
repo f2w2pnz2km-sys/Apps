@@ -9,6 +9,8 @@ import { prognose, trendProWoche } from '../../src/prognose'
 import { naehrstoffBericht } from '../../src/naehrstoffBericht'
 import { ausOff } from '../../src/erkennung/barcode'
 import { LM_NACH_ID } from '../../src/erkennung/lebensmittel'
+import { koffeinZucker } from '../../src/erkennung/alkohol'
+import { baueIndex, textErkennen } from '../../src/erkennung/text'
 import { icsWiegen } from '../../src/erinnerung'
 import { naechstesWiegen } from '../../src/wiegen'
 import { tagVerschieben, volleGlaeser } from '../../src/ui/format'
@@ -149,5 +151,14 @@ describe('Häufig gegessen', () => {
     await favoritMerken({ ...e, kcal: 250 }, { zaehlen: false })
     const f = (await db.favoriten.toArray()).find((x) => x.name === 'Zählprobe')
     expect(f).toMatchObject({ anzahl: 2, kcal: 250 })
+  })
+})
+
+describe('Koffein im Tee', () => {
+  const mg = (text: string) => koffeinZucker({ komponenten: textErkennen(text, baueIndex([])).komponenten } as unknown as Eintrag).mg
+  it('Kräuter- und normaler Tee ohne, Schwarz- und Grüntee mit', () => {
+    for (const t of ['Tee', 'Kamillentee', 'Früchtetee', 'Pfefferminztee', 'Rooibos', 'Tee mit Zucker']) expect(mg(`${t} 250 ml`), t).toBe(0)
+    expect(mg('Schwarztee 250 ml')).toBe(50)
+    expect(mg('Grüner Tee 250 ml')).toBe(35)
   })
 })

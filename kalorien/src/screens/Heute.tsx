@@ -30,13 +30,14 @@ import { sicherungSpeichern } from '../sicherung'
 const MAHLZEITEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
 const SICHERUNG_TAGE = 14
 
-/** Ring mit Kalorienbereich: heute, was noch zu essen ist – sonst, was gegessen wurde. Im Bereich grün, nie rot. */
-function BereichRing({ gegessen, b, offen }: { gegessen: number; b: Bereich; offen: boolean }) {
+/** Ring mit Kalorienbereich: erst, was noch zu essen ist. Danach zählt nur noch das Geschaffte: Haken, grün, kein Rest. */
+function BereichRing({ gegessen, b, offen, knapp }: { gegessen: number; b: Bereich; offen: boolean; knapp: boolean }) {
   const u = 2 * Math.PI * 74
-  const anteil = Math.min(1, gegessen / b.von)
+  const anteil = knapp ? 1 : Math.min(1, gegessen / b.von)
   const drin = gegessen >= b.von && gegessen <= b.bis
-  const zahl = !offen ? gegessen : drin ? b.bis - gegessen : b.von - gegessen
-  const text = !offen ? (drin ? 'im Bereich ✓' : 'kcal gegessen') : drin ? 'kcal gehen noch' : 'kcal noch essen'
+  const gut = drin || knapp
+  const zahl = offen ? b.von - gegessen : gegessen
+  const text = offen ? 'kcal noch essen' : drin ? 'geschafft!' : knapp ? 'passt für heute' : 'kcal gegessen'
   return (
     <svg viewBox="0 0 172 172" className="ring" role="img" aria-label={`${offen ? `${fmt(zahl)} ${text}, ` : ''}${fmt(gegessen)} kcal gegessen${drin ? ', in deinem Bereich' : ''}`}>
       <defs>
@@ -46,10 +47,11 @@ function BereichRing({ gegessen, b, offen }: { gegessen: number; b: Bereich; off
         </linearGradient>
       </defs>
       <circle cx="86" cy="86" r={74} className="ring-bg" strokeWidth="14" />
-      <circle cx="86" cy="86" r={74} className={drin ? 'ring-fg gut' : 'ring-fg'} strokeWidth="14" style={{ opacity: anteil > 0 ? 1 : 0 }}
+      <circle cx="86" cy="86" r={74} className={gut ? 'ring-fg gut' : 'ring-fg'} strokeWidth="14" style={{ opacity: anteil > 0 ? 1 : 0 }}
         strokeDasharray={`${anteil * u} ${u}`} transform="rotate(-90 86 86)" />
-      <text x="86" y="86" textAnchor="middle" className="ring-zahl">{fmt(zahl)}</text>
-      <text x="86" y="108" textAnchor="middle" className={drin ? 'ring-label gut' : 'ring-label'}>{text}</text>
+      {gut && <path d="M75 50l8 8 15-16" className="ring-haken" />}
+      <text x="86" y={gut ? 95 : 86} textAnchor="middle" className="ring-zahl">{fmt(zahl)}</text>
+      <text x="86" y={gut ? 115 : 108} textAnchor="middle" className={gut ? 'ring-label gut' : 'ring-label'}>{text}</text>
     </svg>
   )
 }
@@ -168,8 +170,9 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   const jetztTyp = typNachUhrzeit(ziel.uhrzeiten)
   const tageSeitSicherung = ziel.letzte_sicherung ? (jetzt - ziel.letzte_sicherung) / 864e5 : Infinity
 
-  // Heute und noch Platz im Bereich → „noch essen“ zeigen
-  const nochOffen = !!ber && istHeute && s.kcal <= ber.bis
+  // Die letzten 5 % bis zum Bereich zählen heute schon als „passt“ (Schätzwerte sind eh nicht genauer)
+  const knapp = !!ber && istHeute && s.kcal < ber.von && s.kcal >= ber.von * 0.95
+  const nochOffen = !!ber && istHeute && s.kcal < ber.von && !knapp
   const wiegenAm = istHeute && letzteWiegung !== undefined ? naechstesWiegen(letzteWiegung?.datum, ziel.wiegen_alle, heute) : undefined
 
   // Höchstens ein Hinweis gleichzeitig (wichtigster zuerst)
@@ -184,8 +187,11 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
   let tipp: { text: string; warn?: boolean } | undefined
   if (ber && eintraege.length) {
     const eiweiss = eiweissRest <= 0 ? 'Eiweiß geschafft' : `Eiweiß ${Math.round(s.eiweiss_g)} von ${ziel.eiweiss_ziel_g} g`
-    tipp = { text: s.kcal >= ber.von && s.kcal <= ber.bis ? `Stark, genau in deinem Bereich. ${eiweiss}.`
-      : s.kcal < ber.von ? (istHeute ? `Läuft. ${eiweiss}.` : `${fmt(s.kcal)} kcal eingetragen. ${eiweiss}.`)
+    // Essen ist durch → ans Trinken denken
+    const durst = Math.round((ziel.wasser_ziel_ml - getrunken) / 100) / 10
+    const trinken = !istHeute ? '' : durst > 0 ? ` Noch ${fmt(durst, 1)} l trinken.` : ' Getrunken auch.'
+    tipp = { text: s.kcal >= ber.von && s.kcal <= ber.bis ? `Stark, genau in deinem Bereich. ${eiweiss}.${trinken}`
+      : s.kcal < ber.von ? (knapp ? `Passt für heute. ${eiweiss}.${trinken}` : istHeute ? `Läuft. ${eiweiss}.` : `${fmt(s.kcal)} kcal eingetragen. ${eiweiss}.`)
         : `Gut gegessen${istHeute ? ' heute' : ''}. ${eiweiss}.` }
   } else if (!istHeute) {
     tipp = eintraege.length
@@ -248,18 +254,15 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
               <div className="kpi-wert">{fmt(s.kcal)}</div>
             </>}
           </div>
-          {ber ? <BereichRing gegessen={s.kcal} b={ber} offen={nochOffen} /> : <Ring gegessen={s.kcal} ziel={tagZiel} />}
+          {ber ? <BereichRing gegessen={s.kcal} b={ber} offen={nochOffen} knapp={knapp} /> : <Ring gegessen={s.kcal} ziel={tagZiel} />}
           <div className="bilanz-seite">
             {!ber ? <>
               <div className="klein">Ziel</div>
               <div className="kpi-wert">{fmt(tagZiel)}</div>
-            </> : nochOffen && (s.kcal < ber.von ? <>
+            </> : nochOffen && <>
               <div className="klein">Max. noch</div>
               <div className="kpi-wert">{fmt(ber.bis - s.kcal)}</div>
-            </> : <>
-              <div className="klein">Im Bereich</div>
-              <div className="kpi-wert gut">✓</div>
-            </>)}
+            </>}
           </div>
         </div>
         {ber && <div className="bereich-zeile">Dein Bereich: <b>{fmt(ber.von)}–{fmt(ber.bis)}</b> kcal</div>}
@@ -267,6 +270,16 @@ export default function Heute({ tag, setTag, geh }: { tag: string; setTag: (t: s
           <Makro label="Eiweiß" wert={s.eiweiss_g} ziel={ziel.eiweiss_ziel_g} farbe="var(--eiweiss)" />
           <Makro label="Kohlenhydrate" wert={s.kohlenhydrate_g} ziel={tz.kohlenhydrate_g} farbe="var(--kh)" />
           <Makro label="Fett" wert={s.fett_g} ziel={ziel.fett_ziel_g} farbe="var(--fett)" />
+        </div>
+        {/* Trinken gleich mit im Blick */}
+        <div className="trink-zeile">
+          <span className="trink-name"><Icon name="wasser" size={15} />Wasser</span>
+          <div className="balken-bahn" role="meter" aria-label="Getrunken in ml" aria-valuenow={Math.round(getrunken)} aria-valuemin={0} aria-valuemax={ziel.wasser_ziel_ml}>
+            <div className="balken-fuell" style={{ width: `${Math.min(100, ziel.wasser_ziel_ml ? (getrunken / ziel.wasser_ziel_ml) * 100 : 0)}%`, background: 'var(--wasser)' }} />
+          </div>
+          <span className="trink-wert"><b>{fmt(getrunken / 1000, 2)}</b> / {fmt(ziel.wasser_ziel_ml / 1000, 1)} l</span>
+          <button className="trink-plus" aria-label={`Trinken: ${glas.ml} ml Wasser dazu`} onKeyDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => { ev.stopPropagation(); void wasserHinzu(glas.ml, tag) }}><Icon name="plus" size={18} /></button>
         </div>
         {ziel.wochen_budget && !ber && (
           <div className="woche-zeile">

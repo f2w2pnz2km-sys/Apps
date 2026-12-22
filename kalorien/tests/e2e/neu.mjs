@@ -47,11 +47,11 @@ async function lauf(name, opt, voll) {
 
   // Kalorienbereich
   const ring = () => p.locator('.bilanz-karte').innerText()
-  pruefe(/700/.test(await ring()) && /kcal gegessen/.test(await ring()) && /2\.800/.test(await ring()) && /3\.200/.test(await ring()), `${name}: Ring zeigt Gegessen und Bereich`)
+  pruefe(/2\.100\s*kcal noch essen/.test(await ring()) && /Gegessen\s*700/.test(await ring()) && /Max\. noch\s*2\.500/.test(await ring()) && /2\.800–3\.200/.test(await ring()), `${name}: Ring zeigt noch 2.100 bis höchstens 2.500, Bereich darunter`)
   pruefe(!(await wertend(p)), `${name}: Heute unter dem Bereich ohne Wertung`)
   await shot(p, `${name}-heute`)
   await nachtragen(p, 2300); await p.reload(); await warte(p, 900)
-  pruefe(/im Bereich/.test(await ring()) && await p.getByText('Stark, genau in deinem Bereich').count() === 1, `${name}: 3.000 kcal = im Bereich`)
+  pruefe(/200\s*kcal gehen noch/.test(await ring()) && /Im Bereich/.test(await ring()) && await p.getByText('Stark, genau in deinem Bereich').count() === 1, `${name}: 3.000 kcal = im Bereich`)
   await shot(p, `${name}-imbereich`)
   await nachtragen(p, 700); await p.reload(); await warte(p, 900)
   pruefe(!(await wertend(p)) && await p.locator('.ring-fg.ueber').count() === 0, `${name}: 3.700 kcal ohne Warnfarbe und ohne „drüber“`)

@@ -353,3 +353,7 @@ button:active:not(:disabled), .btn:active, .lzeile:active { transform: scale(.97
 input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 48px; text-align: left; }
 input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .lzeile input[type=time] { min-height: 40px; }
+
+.bereich-zeile { text-align: center; font-size: .8rem; color: var(--text-2); margin-top: 8px; }
+.bereich-zeile b { color: var(--text); font-variant-numeric: tabular-nums; }
+.kpi-wert.gut { color: var(--gruen); }

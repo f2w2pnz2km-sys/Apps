@@ -36,6 +36,7 @@ export default function Hilfe() {
       <ListeGruppe titel="Claude fragen">
         <Punkt titel="Mit Bild">Deine Fotos (bis zu 4: Teller, Packung, Nährwerttabelle) und die Infos aus dem Suchfeld gehen samt Anweisung über das Teilen-Menü an die Claude-App. Ohne Foto fragt die App erst nach einem.</Punkt>
         <Punkt titel="Ohne Infos">Kopiert nur die Anweisung und öffnet Claude. Dort einfügen, dein Essen dazuschreiben, gern Bilder anhängen. Geht immer – auch ohne Foto.</Punkt>
+        <Punkt titel="Infos einfügen">Du schreibst immer im gleichen Claude-Chat? Dort den Codeblock kopieren und in der App „Claude Infos einfügen“ tippen – Claude wird dabei nicht geöffnet. Fragt das iPhone nach, „Einsetzen“ antippen.</Punkt>
         <Punkt titel="Antwort zurück">In Claude den Codeblock kopieren, zurück in die App: „Antwort einfügen“ steht ganz oben – auch wenn iOS die App zwischendurch neu geladen hat. Mahlzeit und Uhrzeit wählst du in der App.</Punkt>
         <Punkt titel="Rückfrage">Fragt Claude etwas, antwortest du in der App und tippst „Nochmal fragen“ – das bisherige Ergebnis geht mit.</Punkt>
       </ListeGruppe>

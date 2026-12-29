@@ -1,19 +1,29 @@
 // „Antwort einfügen“ – steht ganz oben, sobald ein Weg zu Claude läuft (auch nach Neustart durch iOS)
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { antwortLesen, AnweisungStattAntwort, claudeOeffnen, kopieren, type ClaudeErgebnis } from '../../claudeApp'
 import Icon from '../../ui/Icon'
 
-export default function ClaudeKarte({ weg, anweisung, ergebnis, abbrechen }: {
-  weg: 'mit-bild' | 'ohne-infos'
+/** Zwischenablage hat nichts geliefert (leer oder nicht erlaubt) */
+export const ABLAGE_FEHLER = 'Zwischenablage nicht lesbar oder leer – Antwort bitte unten ins Feld einfügen (lange tippen → Einsetzen).'
+
+export default function ClaudeKarte({ weg, anweisung, versuch, ergebnis, abbrechen }: {
+  /** direkt = Antwort aus einem laufenden Chat, ohne vorher Claude über die App zu öffnen */
+  weg: 'mit-bild' | 'ohne-infos' | 'direkt'
   /** Anweisung, falls das Kopieren nicht geklappt hat (dann zum Nochmal-Kopieren zeigen) */
   anweisung?: string
+  /** „Informationen einfügen“ hat nicht geklappt: gelesener Text und Grund */
+  versuch?: { text: string; fehler: string; warnung: boolean }
   ergebnis: (e: ClaudeErgebnis, roh: string) => void
   abbrechen: () => void
 }) {
-  const [text, setText] = useState('')
-  const [fehler, setFehler] = useState<string>()
-  const [anweisungFehler, setAnweisungFehler] = useState(false)
+  const [text, setText] = useState(versuch?.text ?? '')
+  const [fehler, setFehler] = useState<string | undefined>(versuch?.fehler)
+  const [anweisungFehler, setAnweisungFehler] = useState(versuch?.warnung ?? false)
   const [kopiert, setKopiert] = useState(false)
+  const karte = useRef<HTMLDivElement>(null)
+
+  // Der Knopf sitzt weiter unten – die Karte mit dem Grund ins Bild holen
+  useEffect(() => { if (versuch) karte.current?.scrollIntoView({ block: 'center' }) }, [versuch])
 
   function lesen(t: string) {
     setFehler(undefined)
@@ -33,12 +43,12 @@ export default function ClaudeKarte({ weg, anweisung, ergebnis, abbrechen }: {
       if (!t.trim()) throw new Error('leer')
       lesen(t)
     } catch {
-      setFehler('Zwischenablage nicht lesbar oder leer – Antwort bitte unten ins Feld einfügen (lange tippen → Einsetzen).')
+      setFehler(ABLAGE_FEHLER)
     }
   }
 
   return (
-    <div className="karte claude-karte" role="region" aria-label="Antwort von Claude">
+    <div ref={karte} className="karte claude-karte" role="region" aria-label="Antwort von Claude">
       <div className="karte-kopf">
         <h2><Icon name="funken" size={18} /> Antwort von Claude</h2>
         <button className="geist klein-btn" onClick={abbrechen}>Abbrechen</button>
@@ -56,7 +66,7 @@ export default function ClaudeKarte({ weg, anweisung, ergebnis, abbrechen }: {
         </div>
       ) : (
         <ol className="schritte">
-          {weg === 'ohne-infos'
+          {weg === 'direkt' ? <li>In deinem Claude-Chat schreiben, was du gegessen hast.</li> : weg === 'ohne-infos'
             ? <li>In Claude die Anweisung einfügen und dazuschreiben, was du gegessen hast (Bilder gern anhängen).</li>
             : <li>In Claude senden (Foto ist angehängt, die Anweisung steht im Text).</li>}
           <li>Den Codeblock der Antwort kopieren und hier einfügen.</li>

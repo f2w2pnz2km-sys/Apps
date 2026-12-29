@@ -11,7 +11,7 @@ import { schaetzen } from '../../ki'
 import { baueIndex, komponenteAus, norm, type Komponente } from '../../erkennung/text'
 import type { Lebensmittel } from '../../erkennung/lebensmittel'
 import {
-  alsKomponente, claudeOeffnen, ergebnisSumme, kopieren, mitBildTeilen, vorlageMitBild, vorlageOhneInfos,
+  alsKomponente, antwortLesen, AnweisungStattAntwort, claudeOeffnen, ergebnisSumme, kopieren, mitBildTeilen, vorlageMitBild, vorlageOhneInfos,
   type ClaudeErgebnis,
 } from '../../claudeApp'
 import { entwurfJetztSpeichern, entwurfLaden, entwurfLoeschen, entwurfMerken } from '../../entwurf'
@@ -24,7 +24,7 @@ import EigenesBlatt from '../EigenesBlatt'
 import RezeptBlatt from '../RezeptBlatt'
 import ScanAnsicht from '../scan/ScanAnsicht'
 import BarcodeBlatt from './BarcodeBlatt'
-import ClaudeKarte from './ClaudeKarte'
+import ClaudeKarte, { ABLAGE_FEHLER } from './ClaudeKarte'
 import Suche from './Suche'
 import Korb from './Korb'
 import Vorschlaege from './Vorschlaege'
@@ -69,6 +69,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   const [entwurf, setEntwurf] = useState<Entwurf>()
   const [claude, setClaude] = useState<'mit-bild' | 'ohne-infos'>()
   const [claudeAnweisung, setClaudeAnweisung] = useState<string>()
+  const [einfuegeVersuch, setEinfuegeVersuch] = useState<{ nr: number; text: string; fehler: string; warnung: boolean }>()
   const [claudeNachFoto, setClaudeNachFoto] = useState(false)
   const [laedt, setLaedt] = useState(false)
   const [fehler, setFehler] = useState<string>()
@@ -182,6 +183,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   async function claudeLos(weg: 'mit-bild' | 'ohne-infos', anweisung: string, teilen?: Blob[]) {
     setClaude(weg)
     setClaudeAnweisung(undefined)
+    setEinfuegeVersuch(undefined)
     setClaudeNachFoto(false)
     entwurfMerken({ tag, typ, typGewaehlt, text: eingabe, korb, fotos, claude: weg })
     // erst kopieren (im Tipp), dann öffnen/teilen
@@ -213,6 +215,21 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
   /** b) Claude fragen ohne Infos – nur die Anweisung kopieren und Claude öffnen */
   function claudeOhneInfos() {
     void claudeLos('ohne-infos', vorlageOhneInfos(hinweise))
+  }
+
+  /** c) Antwort aus dem laufenden Claude-Chat direkt einfügen – ohne Claude zu öffnen */
+  async function claudeEinfuegen() {
+    let text = ''
+    try {
+      text = await navigator.clipboard.readText()
+    } catch { /* nicht erlaubt → Karte mit Eingabefeld */ }
+    try {
+      if (!text.trim()) throw new Error(ABLAGE_FEHLER)
+      claudeErgebnis(antwortLesen(text), text)
+      setEinfuegeVersuch(undefined)
+    } catch (e) {
+      setEinfuegeVersuch((v) => ({ nr: (v?.nr ?? 0) + 1, text, fehler: fehlerText(e), warnung: e instanceof AnweisungStattAntwort }))
+    }
   }
 
   function claudeErgebnis(e: ClaudeErgebnis, roh: string) {
@@ -261,9 +278,9 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
       <h1>{typStart ? `${typStart} erfassen` : 'Erfassen'}</h1>
       {nachtragen && <p className="unterzeile">Wird für {tagText} nachgetragen.</p>}
 
-      {claude && (
-        <ClaudeKarte weg={claude} anweisung={claudeAnweisung} ergebnis={claudeErgebnis}
-          abbrechen={() => { setClaude(undefined); setClaudeAnweisung(undefined) }} />
+      {(claude || einfuegeVersuch) && (
+        <ClaudeKarte key={einfuegeVersuch?.nr ?? 0} weg={claude ?? 'direkt'} anweisung={claudeAnweisung} versuch={einfuegeVersuch} ergebnis={claudeErgebnis}
+          abbrechen={() => { setClaude(undefined); setClaudeAnweisung(undefined); setEinfuegeVersuch(undefined) }} />
       )}
 
       <div className="chips typ-chips" role="radiogroup" aria-label="Mahlzeit">
@@ -292,7 +309,7 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
         </button>
       </div>
 
-      {/* Zwei Wege zu Claude – gut sichtbar */}
+      {/* Drei Wege zu Claude – gut sichtbar */}
       <div className="claude-wege">
         <button className="claude-weg" onClick={claudeMitBild} disabled={laedt}>
           <Icon name="kamera" size={20} />
@@ -301,6 +318,10 @@ export default function Erfassen({ fertig, typStart, tag: tagStart }: { fertig: 
         <button className="claude-weg" onClick={claudeOhneInfos}>
           <Icon name="funken" size={20} />
           <span><b>Claude fragen ohne Infos</b><span className="klein">Anweisung kopieren, Claude öffnen</span></span>
+        </button>
+        <button className="claude-weg" onClick={claudeEinfuegen}>
+          <Icon name="einfuegen" size={20} />
+          <span><b>Claude Infos einfügen</b><span className="klein">Kopierten Code direkt übernehmen</span></span>
         </button>
         <input ref={claudeFotoRef} type="file" accept="image/*" hidden onChange={async (e) => {
           const f = e.target.files?.[0]

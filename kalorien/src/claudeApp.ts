@@ -10,11 +10,11 @@ import { CLAUDE_MIKRO_VORLAGE, mikroAusClaude, mikroSkalieren, type Mikro } from
 
 /** Gemeinsames Antwort-Format (beide Wege und eigene API) */
 export const ANTWORT_FORMAT =
-  `{"name":"Name der Mahlzeit","lebensmittel":[{"name":"…","menge":0,"einheit":"g","kcal":0,"eiweiss_g":0,"kohlenhydrate_g":0,"fett_g":0,"mikro":${CLAUDE_MIKRO_VORLAGE}}],"sicherheit":"hoch|mittel|niedrig","rueckfrage":null}`
+  `{"name":"Name der Mahlzeit","lebensmittel":[{"name":"…","menge":0,"einheit":"g","kcal":0,"eiweiss_g":0,"kohlenhydrate_g":0,"fett_g":0,"alkohol_vol":0,"mikro":${CLAUDE_MIKRO_VORLAGE}}],"sicherheit":"hoch|mittel|niedrig","rueckfrage":null}`
 
 const FORMAT_HINWEIS =
   'Jedes Lebensmittel einzeln mit seiner Menge (einheit "g" oder bei Getränken "ml"); kcal, Makros und mikro gelten für genau diese Menge. ' +
-  'mikro: Einheit steht im Feldnamen (_ug = Mikrogramm, Vitamin A als Retinol-Äquivalent), unbekannt = null. rueckfrage: null oder eine kurze Frage.'
+  'mikro: Einheit steht im Feldnamen (_ug = Mikrogramm, Vitamin A als Retinol-Äquivalent), unbekannt = null. alkohol_vol: Vol-% bei alkoholischen Getränken, sonst 0. rueckfrage: null oder eine kurze Frage.'
 
 /** Woran die App erkennt, dass noch die Anweisung statt einer Antwort kopiert ist */
 export const ANWEISUNG_MARKE = 'MEIN ESSEN (hier schreibe ich):'
@@ -43,6 +43,15 @@ export function vorlageOhneInfos(hinweise = ''): string {
     ANWEISUNG_MARKE,
     '',
   ].join('\n')
+}
+
+/** Für das Alkohol-Blatt: Zutaten des Getränks einzeln, damit man sie danach per Regler anpassen kann */
+export function vorlageGetraenk(hinweise = ''): string {
+  return vorlageOhneInfos(hinweise).replace(ANWEISUNG_MARKE, [
+    'Es geht um EIN Glas eines Getränks. Gib jede Zutat einzeln an (z. B. Limo und Likör getrennt), immer in ml. alkohol_vol ist der Alkoholgehalt der reinen Zutat laut Etikett.',
+    'Eiswürfel weglassen.',
+    ANWEISUNG_MARKE,
+  ].join('\n'))
 }
 
 /** Weg a) Anweisung mit Fotos aus der App und optionalen Infos */
@@ -90,6 +99,8 @@ export interface ClaudeLebensmittel {
   kohlenhydrate_g: number
   fett_g: number
   mikro?: Mikro
+  /** Vol-% (nur bei alkoholischen Getränken) */
+  alkohol_vol?: number
 }
 
 export interface ClaudeErgebnis {
@@ -179,6 +190,7 @@ function lebensmittelAus(x: unknown): ClaudeLebensmittel | undefined {
     kohlenhydrate_g: r1(zahl(o.kohlenhydrate_g)),
     fett_g: r1(zahl(o.fett_g)),
     mikro: mikroAusClaude(o.mikro),
+    ...(zahl(o.alkohol_vol) > 0 ? { alkohol_vol: Math.min(96, r1(zahl(o.alkohol_vol))) } : {}),
   }
 }
 
@@ -256,6 +268,7 @@ export function alsKomponente(l: ClaudeLebensmittel): Komponente {
     explizit: true,
     pro100: { kcal: l.kcal * f, eiweiss: l.eiweiss_g * f, kh: l.kohlenhydrate_g * f, fett: l.fett_g * f },
     mikro100: mikroSkalieren(l.mikro, f),
+    ...(l.alkohol_vol ? { vol: l.alkohol_vol } : {}),
   }
 }
 

@@ -4,6 +4,9 @@ import { LEBENSMITTEL, LM_NACH_ID } from './lebensmittel'
 import { norm } from './text'
 import type { Eintrag } from '../db'
 
+/** g pro ml reiner Alkohol */
+export const ALKOHOL_DICHTE = 0.789
+
 const VOL: Record<string, number> = {
   // Bier
   bier: 4.9, radler: 2.5, 'bier-flasche': 4.9, 'bier-mass': 5.5, weizenbier: 5.3, 'craft-beer': 6.5, mixbier: 2.5,
@@ -18,6 +21,16 @@ const VOL: Record<string, number> = {
   jaegermeister: 35, ouzo: 38, sambuca: 38, korn: 32, obstler: 40, weinbrand: 36, absinth: 55, 'likoer-sahne': 17,
   amaretto: 28, eierlikoer: 20, 'licor-43': 31, malibu: 21, pfeffi: 18, limoncello: 30, campari: 25, 'aperol-pur': 11,
   wermut: 15, 'blue-curacao': 25, pfirsichlikoer: 18,
+  // Marken (Etikett kann je nach Sorte abweichen – im Alkohol-Blatt änderbar)
+  'berentzen-apfel': 18, 'berentzen-saurer-apfel': 16, 'berentzen-wildkirsche': 16, 'berentzen-waldfrucht': 16,
+  'berentzen-pflaume': 20, 'berentzen-himbeer-pfirsich': 16, 'berentzen-maracuja': 18, 'berentzen-waldmeister': 15,
+  'kleiner-feigling': 20, 'ficken-likoer': 15, 'berliner-luft': 18, 'mexikaner': 15,
+  'bacardi': 37.5, 'captain-morgan': 35, 'havana-club': 40, 'strohrum': 80,
+  'rum-54': 54, 'jack-daniels': 40, 'jack-honey': 35, 'jim-beam': 40,
+  'southern-comfort': 35, 'batida': 16, 'kahlua': 16, 'cointreau': 40,
+  'passoa': 17, 'ramazzotti': 30, 'fernet': 39, 'kuemmerling': 35,
+  'underberg': 44, 'cachaca': 40, 'aquavit': 40, 'soju': 14,
+  'sake': 15, 'lillet': 17, 'met': 11,
   // Longdrinks (4 cl auf ca. 250 ml)
   longdrink: 6, 'bacardi-cola': 6, 'bacardi-razz-sprite': 5, 'bacardi-razz-cola': 5, 'bacardi-fanta': 6, 'wodka-energy': 6,
   'wodka-o': 6, 'wodka-lemon': 6, 'wodka-sprite': 6, 'wodka-cola': 6, 'wodka-maracuja': 6, 'whisky-cola': 6.4,
@@ -40,21 +53,22 @@ export function volVon(lmId: string, name: string): number {
 }
 
 /** Reiner Alkohol in g und Anzahl alkoholischer Getränke eines Eintrags */
-export function alkoholVon(e: Eintrag): { g: number; drinks: number } {
+export function alkoholVon(e: Pick<Eintrag, 'name' | 'ml' | 'komponenten' | 'misch'>): { g: number; drinks: number } {
   const teile = e.komponenten?.length
-    ? e.komponenten.filter((k) => !k.enthalten && k.einheit === 'ml').map((k) => ({ id: k.lmId, name: k.name, ml: k.menge }))
-    : e.ml ? [{ id: '', name: e.name, ml: e.ml }] : []
+    ? e.komponenten.filter((k) => !k.enthalten && k.einheit === 'ml').map((k) => ({ id: k.lmId, name: k.name, ml: k.menge, vol: k.vol }))
+    : e.ml ? [{ id: '', name: e.name, ml: e.ml, vol: undefined }] : []
   let g = 0
   let drinks = 0
   for (const t of teile) {
-    const vol = volVon(t.id, t.name)
+    const vol = t.vol ?? volVon(t.id, t.name)
     if (!vol || t.ml <= 0) continue
-    g += t.ml * (vol / 100) * 0.789
+    g += t.ml * (vol / 100) * ALKOHOL_DICHTE
     // „2 Bier“ als 1 l gespeichert zählt als 2 Getränke
     const portion = LM_NACH_ID.get(t.id)?.portion ?? LM_NACH_ID.get(NACH_NAME.get(norm(t.name)) ?? '')?.portion
     drinks += portion ? Math.max(1, Math.round(t.ml / portion)) : 1
   }
-  return { g, drinks }
+  // Selbst gemischt = ein Glas, egal wie viel Schnaps drin ist
+  return { g, drinks: e.misch && drinks ? 1 : drinks }
 }
 
 export function alkoholSumme(liste: Eintrag[]) {

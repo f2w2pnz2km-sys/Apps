@@ -10,6 +10,7 @@ import { portionsAuswahl, suchen } from '../erkennung/suche'
 import { GRUPPEN, getraenkeIn, type Gruppe } from '../erkennung/getraenkeGruppen'
 import type { Ansicht } from '../App'
 import MengenBlatt from './MengenBlatt'
+import AlkoholBlatt from './AlkoholBlatt'
 import ZahlFeld from '../ui/ZahlFeld'
 import AlkoholZeile from '../ui/AlkoholZeile'
 import { koffeinZucker } from '../erkennung/alkohol'
@@ -49,9 +50,11 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
   const [auswahl, setAuswahl] = useState<{ lm: Lebensmittel; index?: number; start?: number }>()
   const [ersetzt, setErsetzt] = useState<Record<number, Komponente>>({})
   const [eigeneMl, setEigeneMl] = useState(0)
+  const [alkohol, setAlkohol] = useState(false)
 
   const favLm = useMemo(() => (favs ?? []).filter((f) => f.einheit === 'ml').map(favoritAlsLebensmittel), [favs])
   const eigeneLm = useMemo(() => (eigene ?? []).filter((e) => e.einheit === 'ml').map(eigenesAlsLebensmittel), [eigene])
+  const extraLm = useMemo(() => [...eigeneLm, ...favLm], [eigeneLm, favLm])
   const index = useMemo(() => baueIndex([...favLm, ...eigeneLm]), [favLm, eigeneLm])
   const haeufig = useMemo(() => new Map((favs ?? []).map((f) => [f.name.toLowerCase(), f.anzahl])), [favs])
 
@@ -130,6 +133,13 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
         {eingabe && <button className="geist rund" aria-label="Eingabe löschen" onClick={() => setEingabe('')}><Icon name="x" size={18} /></button>}
       </div>
       {!q && <p className="trink-beispiele">z. B. „Cola Zero 0,5“ · „2 Bier“ · „Bacardi Razz Sprite“ · „Rotwein Glas“</p>}
+      {!q && (
+        <button className="alkohol-knopf" onClick={() => setAlkohol(true)}>
+          <span className="alkohol-knopf-bild" aria-hidden="true">🍹</span>
+          <span><b>Alkohol</b><span className="klein">Pur oder selbst mischen, Stärke per Regler</span></span>
+          <Icon name="rechts" size={18} />
+        </button>
+      )}
 
       {q ? (
         <>
@@ -261,6 +271,8 @@ export default function Trinken({ tag, geh }: { tag: string; geh: (a: Ansicht) =
           <AlkoholZeile tag={tag} immer />
         </>
       )}
+
+      {alkohol && <AlkoholBlatt tag={tag} extra={extraLm} hinweise={einst.claude_hinweise} zu={() => setAlkohol(false)} />}
 
       {auswahl && (
         <MengenBlatt

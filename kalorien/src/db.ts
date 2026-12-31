@@ -1,11 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Komponente } from './erkennung/text'
 import type { Lebensmittel } from './erkennung/lebensmittel'
-import { norm, komponenteAus } from './erkennung/text'
+import { norm, komponenteAus, summieren } from './erkennung/text'
 import { LM_NACH_ID } from './erkennung/lebensmittel'
 import { mikroLeer, mikroSkalieren, type Mikro } from './mikro'
 import { eintragMikro } from './mikroTag'
 import { mikro100NachName } from './mikroSchaetzen'
+import { alkoholVon, ALKOHOL_DICHTE } from './erkennung/alkohol'
 
 export type MahlzeitTyp = 'Frühstück' | 'Mittag' | 'Abend' | 'Snack' | 'Getränk'
 export const MAHLZEIT_TYPEN: MahlzeitTyp[] = ['Frühstück', 'Mittag', 'Abend', 'Snack', 'Getränk']
@@ -36,6 +37,8 @@ export interface Eintrag {
   komponenten?: Komponente[]
   /** Mikronährstoffe absolut (nur für Einträge ohne Bestandteile, z. B. von Claude) */
   mikro?: Mikro
+  /** selbst gemischtes Glas (Alkohol-Blatt): zählt als 1 Drink */
+  misch?: boolean
 }
 
 /** Gelernte Lebensmittel: jeder gespeicherte Eintrag wird gemerkt,
@@ -55,6 +58,8 @@ export interface Favorit {
   zuletzt: number
   /** Mikronährstoffe absolut für „menge“ */
   mikro?: Mikro
+  /** Alkohol in Vol-% (fehlt = aus der Datenbank) */
+  vol?: number
 }
 
 /** Selbst angelegtes Lebensmittel (Werte pro 100 g bzw. 100 ml) */
@@ -332,6 +337,7 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>, { zaehlen = true } =
   const schluessel = norm(e.name)
   if (!schluessel || e.kcal <= 0) return
   const menge = e.ml ?? e.gramm ?? 100
+  const vol = e.ml ? Math.round((alkoholVon(e).g / ALKOHOL_DICHTE / e.ml) * 1000) / 10 : 0
   await db.transaction('rw', db.favoriten, async () => {
     const alt = await db.favoriten.where('schluessel').equals(schluessel).first()
     await db.favoriten.put({
@@ -339,6 +345,7 @@ export async function favoritMerken(e: Omit<Eintrag, 'id'>, { zaehlen = true } =
       kcal: e.kcal, eiweiss_g: e.eiweiss_g, kohlenhydrate_g: e.kohlenhydrate_g, fett_g: e.fett_g,
       typ: e.typ, anzahl: alt ? alt.anzahl + (zaehlen ? 1 : 0) : 1, zuletzt: zaehlen || !alt ? Date.now() : alt.zuletzt,
       mikro: eintragMikro(e),
+      ...(vol ? { vol } : {}),
     })
   })
 }
@@ -350,6 +357,7 @@ export function favoritAlsLebensmittel(f: Favorit): Lebensmittel {
     kcal: f.kcal * k, eiweiss: f.eiweiss_g * k, kh: f.kohlenhydrate_g * k, fett: f.fett_g * k,
     portion: f.menge || 100, stueck: f.menge || 100, getraenk: f.einheit === 'ml',
   }
+  if (f.vol !== undefined) lm.vol = f.vol
   if (!mikroLeer(f.mikro)) lm.mikro = mikroSkalieren(f.mikro, k)
   else {
     // ältere gelernte Einträge haben noch keine Mikros → Richtwerte aus der Datenbank.
@@ -448,6 +456,24 @@ export async function getraenkEintragen(k: Komponente, opt: { datum?: string; wa
   await db.eintraege.add(daten)
   await favoritMerken(daten)
   return opt.wasser ? 'wasser' : 'eintrag'
+}
+
+/** Selbst gemischtes Getränk eintragen (je Glas ein Eintrag). Gibt die ids zurück (für „Rückgängig“). */
+export async function mischungEintragen(m: { name: string; komponenten: Komponente[] }, opt: { datum: string; anzahl?: number; quelle?: Quelle }): Promise<number[]> {
+  const zp = opt.datum === datumKey() ? Date.now() : new Date(`${opt.datum}T12:00:00`).getTime()
+  const ml = m.komponenten.reduce((a, k) => a + k.menge, 0)
+  const ids: number[] = []
+  for (let i = 0; i < (opt.anzahl ?? 1); i++) {
+    const daten: Omit<Eintrag, 'id'> = {
+      zeitpunkt: zp + i, datum: opt.datum, typ: 'Getränk', name: m.name,
+      beschreibung: m.komponenten.map((k) => `${k.name}, ${k.menge} ml`).join(' + '),
+      ml, ...summieren(m.komponenten), quelle: opt.quelle ?? 'manuell', ki_sicherheit: 'mittel', korrigiert: false,
+      komponenten: m.komponenten, ...(m.komponenten.length > 1 ? { misch: true } : {}),
+    }
+    ids.push((await db.eintraege.add(daten)) as number)
+    await favoritMerken(daten)
+  }
+  return ids
 }
 
 /** Einträge löschen. Gibt eine Funktion zurück, die alles (inkl. Fotos) wiederherstellt („Rückgängig“). */

@@ -28,6 +28,8 @@ export interface Lebensmittel {
   kategorie?: string
   /** Mikronährstoffe pro 100 g/ml (Richtwerte) */
   mikro?: Mikro
+  /** Alkohol in Vol-% (nur wenn abweichend von der Tabelle in alkohol.ts) */
+  vol?: number
 }
 
 import { GRUND } from './daten/grund'

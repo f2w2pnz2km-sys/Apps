@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node tests/e2e/alle.mjs && node tests/e2e/neu.mjs"
+    "e2e": "node tests/e2e/alle.mjs && node tests/e2e/neu.mjs && node tests/e2e/alkohol.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",

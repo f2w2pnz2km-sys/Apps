@@ -20,6 +20,8 @@ export interface Komponente {
   pro100: { kcal: number; eiweiss: number; kh: number; fett: number }
   /** Mikronährstoffe pro 100 g/ml (fehlt = unbekannt) */
   mikro100?: Mikro
+  /** Alkohol in Vol-% (fehlt = aus der Datenbank) */
+  vol?: number
 }
 
 export interface TextErgebnis {
@@ -315,6 +317,7 @@ export function komponenteAus(lm: Lebensmittel, menge: number, explizit = true, 
     explizit, enthalten,
     pro100: { kcal: lm.kcal, eiweiss: lm.eiweiss, kh: lm.kh, fett: lm.fett },
     ...(lm.mikro ? { mikro100: lm.mikro } : {}),
+    ...(lm.vol !== undefined ? { vol: lm.vol } : {}),
   }
 }
 

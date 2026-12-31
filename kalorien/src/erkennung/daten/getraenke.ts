@@ -23,6 +23,8 @@ mezzo-mix-zero;Mezzo Mix Zero;mezzo mix zero|spezi zero|cola mix zero;;0.5;0;0;0
 
 # Limonade
 fanta-sorten;Fanta Exotic & Co.;fanta exotic|fanta lemon|fanta mango|fanta cassis|fanta mandarine|fanta grape|fanta pineapple;;38;0;9;0;330;;D;Dose=330/Flasche=500/Flasche groß=1000
+fanta-rot;Fanta Rot (Erdbeere);fanta rot|rote fanta|fanta erdbeere|fanta strawberry|fanta red|fanta berry|fanta kirsche;;51;0;13.5;0;330;;D;Dose=330/Flasche=500/Flasche groß=1000
+fanta-rot-zero;Fanta Rot Zero;fanta erdbeere zero|fanta strawberry zero|rote fanta zero|fanta rot zero;;3;0;0.4;0;330;;D;Dose=330/Flasche=500
 fanta-zero;Fanta Zero;fanta zero zucker|fanta light|fanta zuckerfrei;;1;0;0.2;0;330;;D;Dose=330/Flasche=500
 sprite-zero;Sprite Zero;sprite zero zucker|sprite light|7up free|7up zero;;1;0;0.2;0;330;;D;Dose=330/Flasche=500
 mirinda;Mirinda;mirinda orange|sinalco|sinalco orange|orangenlimonade|orangina;;40;0;9.6;0;330;;D;Dose=330/Flasche=500
@@ -147,11 +149,11 @@ eierpunsch;Eierpunsch;eierpunsch weihnachtsmarkt;;140;2;14;4;200;;D;Tasse=200
 # Spirituosen (pur, pro 100 ml – ein Shot = 2 cl)
 wodka;Wodka;vodka|absolut|smirnoff|gorbatschow|puschkin|eristoff|grey goose|belvedere|wodka gorbatschow;;210;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
 gin;Gin;bombay|bombay sapphire|gordon's|tanqueray|hendrick's|monkey 47|beefeater|gin pur;;220;0;0;0;40;;D;Shot=20/Doppelter=40/Flasche=700
-rum;Rum;bacardi|bacardi carta blanca|havana club|captain morgan|brauner rum|weißer rum|pott rum|kraken;;210;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
-bacardi-razz;Bacardi Razz;bacardi red|bacardi rot|razz|bacardi himbeer|bacardi limón|bacardi coconut|bacardi spiced|captain morgan spiced|spiced rum;;215;0;5;0;20;;D;Shot=20/Doppelter=40/Flasche=700
-whisky;Whisky;whiskey|jack daniels|jack daniel's|jacky|jim beam|johnnie walker|jameson|ballantine's|bourbon|scotch|single malt|four roses|tullamore;;225;0;0;0;40;;D;Shot=20/Doppelter=40/Flasche=700
+rum;Rum;brauner rum|weißer rum|pott rum|kraken;;210;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+bacardi-razz;Bacardi Razz;bacardi red|bacardi rot|razz|bacardi himbeer|bacardi limón|bacardi coconut|bacardi spiced;;215;0;5;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+whisky;Whisky;whiskey|johnnie walker|jameson|ballantine's|bourbon|scotch|single malt|four roses|tullamore;;225;0;0;0;40;;D;Shot=20/Doppelter=40/Flasche=700
 tequila;Tequila;tequila silver|tequila gold|mezcal|sierra tequila|jose cuervo;;215;0;0;0;20;;D;Shot=20/Flasche=700
-jaegermeister;Jägermeister;jäger|jaegermeister|jägi|kräuterlikör|underberg|ramazzotti|fernet|fernet branca|averna;;245;0;11;0;20;;D;Shot=20/Doppelter=40/Flasche=700/Flachmann=40
+jaegermeister;Jägermeister;jäger|jaegermeister|jägi|kräuterlikör;;245;0;11;0;20;;D;Shot=20/Doppelter=40/Flasche=700/Flachmann=40
 ouzo;Ouzo;raki|pastis|pernod|ouzo shot;;225;0;2;0;20;;D;Shot=20/Flasche=700
 sambuca;Sambuca;sambuca shot|anislikör;;340;0;35;0;20;;D;Shot=20/Flasche=700
 korn;Korn;doppelkorn|klarer|kornbrand|nordhäuser|berentzen korn;;190;0;0;0;20;;D;Shot=20/Flasche=700
@@ -161,15 +163,50 @@ absinth;Absinth;absinthe;;320;0;0;0;20;;D;Shot=20/Flasche=700
 likoer-sahne;Baileys;baileys|sahnelikör|bailey's|amarula|irish cream;;327;3;25;13;40;;D;Glas=40/Shot=20/Flasche=700
 amaretto;Amaretto;disaronno|amaretto likör;;290;0;30;0;20;;D;Shot=20/Glas=40/Flasche=700
 eierlikoer;Eierlikör;verpoorten|eierlikör|advocaat;;285;4;24;9;20;;D;Shot=20/Glas=40/Flasche=700
-licor-43;Licor 43;licor43|vanillelikör|kahlúa|kahlua|kaffeelikör|tia maria;;300;0;30;0;20;;D;Shot=20/Flasche=700
-malibu;Malibu;kokoslikör|batida|batida de coco|batida de côco;;200;0;17;0;40;;D;Shot=20/Glas=40/Flasche=700
-pfeffi;Pfeffi;pfefferminzlikör|berliner luft|kleiner feigling|feigling|ficken likör|pfeffi shot|saurer apfel|apfelkorn|waldmeister likör|kirschlikör|mexikaner;;210;0;25;0;20;;D;Shot=20/Fläschchen=20/Flasche=700
+licor-43;Licor 43;licor43|vanillelikör;;300;0;30;0;20;;D;Shot=20/Flasche=700
+malibu;Malibu;kokoslikör;;200;0;17;0;40;;D;Shot=20/Glas=40/Flasche=700
+pfeffi;Pfeffi;pfefferminzlikör|pfeffi shot;;210;0;25;0;20;;D;Shot=20/Fläschchen=20/Flasche=700
 limoncello;Limoncello;limoncino|zitronenlikör;;270;0;25;0;20;;D;Shot=20/Flasche=700
 campari;Campari;campari bitter|bitterlikör;;225;0;22;0;40;;D;Shot=20/Glas=40/Flasche=700
 aperol-pur;Aperol Likör;aperol pur|aperol flasche;;150;0;22;0;40;;D;Glas=40/Flasche=700
-wermut;Wermut;martini bianco|martini rosso|martini extra dry|vermouth|cinzano|lillet|lillet blanc;;145;0;14;0;50;;D;Glas=50/Flasche=750
-blue-curacao;Blue Curaçao;curacao|blue curacao|triple sec|cointreau|grand marnier|orangenlikör;;250;0;27;0;20;;D;Shot=20/Flasche=700
-pfirsichlikoer;Pfirsichlikör;peach schnapps|pfirsich schnaps|passoa|maracujalikör|cassis|creme de cassis|crème de cassis;;220;0;27;0;20;;D;Shot=20/Flasche=700
+wermut;Wermut;martini bianco|martini rosso|martini extra dry|vermouth|cinzano;;145;0;14;0;50;;D;Glas=50/Flasche=750
+blue-curacao;Blue Curaçao;curacao|blue curacao;;250;0;27;0;20;;D;Shot=20/Flasche=700
+pfirsichlikoer;Pfirsichlikör;peach schnapps|pfirsich schnaps|cassis|creme de cassis|crème de cassis;;220;0;27;0;20;;D;Shot=20/Flasche=700
+berentzen-apfel;Berentzen Apfel;berentzen|berentzen apfelkorn|apfelkorn|apfel korn|beerentzen|berenzen;;173;0;15.2;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-saurer-apfel;Berentzen Saurer Apfel;saurer apfel|saurer apfel likör;;166;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-wildkirsche;Berentzen Wildkirsche;berentzen kirsch|berentzen kirsche|wildkirsch likör|kirschlikör;;166;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-waldfrucht;Berentzen Waldfrucht;berentzen beere|berentzen waldfrüchte|waldfruchtlikör;;166;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-pflaume;Berentzen Pflaume;berentzen plum|pflaumenlikör;;188;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-himbeer-pfirsich;Berentzen Himbeere-Pfirsich;berentzen pfirsich|berentzen himbeere|himbeerlikör;;166;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-maracuja;Berentzen Maracuja;berentzen passionsfrucht;;177;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berentzen-waldmeister;Berentzen Waldmeister;waldmeister likör|waldmeisterlikör;;160;0;20;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+kleiner-feigling;Kleiner Feigling;feigling|feigenlikör|feigenwodka;;180;0;18;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+ficken-likoer;Ficken Likör;ficken|ficken jostabeere|ficken schnaps;;180;0;25;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+berliner-luft;Berliner Luft;luft shot|berliner luft pfefferminz;;196;0;25;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+mexikaner;Mexikaner;mexikaner shot|tomatenschnaps;;98;0;4;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+bacardi;Bacardi Carta Blanca;bacardi|bacardi weiß|bacardi pur;;206;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+captain-morgan;Captain Morgan Spiced;captain morgan|captain|captain morgan gold|spiced rum;;196;0;1;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+havana-club;Havana Club;havana|havana club 3|havana club 7;;220;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+strohrum;Stroh 80;strohrum|stroh rum|80er rum|übersee rum;;440;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+rum-54;Rum 54 %;rum 54|pott 54|hansen rum|rum overproof;;297;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+jack-daniels;Jack Daniel's;jack daniels|jacky|jack daniels pur;;220;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+jack-honey;Jack Daniel's Honey;jack honey|jack daniels honey|whiskylikör|honey whisky|jack daniels fire|jack daniels apple|fireball;;290;0;25;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+jim-beam;Jim Beam;jim beam pur|jim beam white;;220;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+southern-comfort;Southern Comfort;southern|soco;;232;0;10;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+batida;Batida de Côco;batida|batida de coco|mangaroca;;174;0;22;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+kahlua;Kahlúa / Kaffeelikör;kahlua|kahlúa|kaffeelikör|tia maria;;244;0;40;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+cointreau;Cointreau / Triple Sec;cointreau|triple sec|grand marnier|orangenlikör;;314;0;24;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+passoa;Passoã;passoa|maracujalikör|passionsfruchtlikör;;179;0;22;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+ramazzotti;Ramazzotti;averna|amaro|ramazzotti amaro;;282;0;30;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+fernet;Fernet-Branca;fernet|fernet branca|magenbitter;;234;0;5;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+kuemmerling;Kümmerling;kuemmerling|kräuterbitter;;212;0;5;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+underberg;Underberg;underberg flasche;;246;0;1;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+cachaca;Cachaça;cachaca|pitu|pitú|cachaca 51;;220;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+aquavit;Aquavit / Linie;aquavit|akvavit|malteserkreuz;;220;0;0;0;20;;D;Shot=20/Doppelter=40/Flasche=700
+soju;Soju;soju erdbeere|soju pfirsich|chum churum|jinro;;108;0;8;0;50;;D;Shot=50/Flasche=350
+sake;Sake (Reiswein);sake|reiswein;;98;0;4;0;100;;D;Schälchen=100/Flasche=750
+lillet;Lillet;lillet blanc|lillet rosé|lillet pur;;140;0;12;0;50;;D;Glas=50/Flasche=750
+met;Met (Honigwein);met|honigwein|kirschmet|wikingerblut;;119;0;15;0;100;;D;Becher=200/Glas=100/Flasche=750
 
 # Longdrinks (4 cl + Mixer)
 bacardi-cola;Bacardi Cola;bacardi mit cola|rum mit cola|rum cola|cuba libre|bacardi mit cola|havana cola|captain cola|captain morgan cola;;69;0;8.9;0;250;;D;Glas=250/Glas groß=400

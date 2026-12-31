@@ -158,8 +158,8 @@ schwarzwurzel;4;2;0;320;53;23;3.3;0.4;1;1;0;6;4;0.11;0.03;0.08;25
 wasser-sprudel,leitungswasser;0
 coca-cola,cherry-coke,pepsi,fritz-kola,afri-cola,cola-discounter,mezzo-mix;0;kh;0;2
 coca-cola-zero,coca-cola-light,pepsi-max,cola-zero-discounter,mezzo-mix-zero;0
-fanta-sorten,mirinda,almdudler,club-mate,bionade,lemonaid,zitronenlimo,schwip-schwap,tonic-water,bitter-lemon,ginger-beer,cream-soda;0;kh
-fanta-zero,sprite-zero;0
+fanta-sorten,fanta-rot,mirinda,almdudler,club-mate,bionade,lemonaid,zitronenlimo,schwip-schwap,tonic-water,bitter-lemon,ginger-beer,cream-soda;0;kh
+fanta-zero,fanta-rot-zero,sprite-zero;0
 malzbier;0;kh;0;30;5;10;0;0;0;0;0;0;0;0.01;0.03;0.03;5
 // Energy Drinks: B6 und B12 zugesetzt (ca. 2 mg bzw. 2 µg pro 100 ml)
 red-bull,monster,rockstar,energy-discounter;0;kh;0.1;5;5;1;0;0;0;0;0;0;0;0;0;2;0;2
@@ -204,8 +204,8 @@ rose,weisswein-trocken=wein
 rotwein-lieblich,weisswein-lieblich,federweisser,wein-alkfrei,portwein,sangria;0;kh;0;100;8;10;0.4;0.1
 sekt-trocken,sekt-halbtrocken,prosecco,champagner,sekt-alkfrei;0;kh;0;70;8;8;0.3;0.1
 eierpunsch;0;12;0.05;100;50;5;0.4;0.3;5;60;0.5;0.6;0;0.03;0.12;0.04;10;0.3
-wodka,gin,rum,whisky,tequila,korn,obstler,weinbrand,absinth;0
-bacardi-razz,jaegermeister,ouzo,sambuca,amaretto,licor-43,malibu,pfeffi,limoncello,campari,aperol-pur,wermut,blue-curacao,pfirsichlikoer;0;kh
+wodka,gin,rum,whisky,tequila,korn,obstler,weinbrand,absinth,bacardi,havana-club,strohrum,rum-54,jack-daniels,jim-beam,cachaca,aquavit;0
+bacardi-razz,jaegermeister,ouzo,sambuca,amaretto,licor-43,malibu,pfeffi,limoncello,campari,aperol-pur,wermut,blue-curacao,pfirsichlikoer,berentzen-apfel,berentzen-saurer-apfel,berentzen-wildkirsche,berentzen-waldfrucht,berentzen-pflaume,berentzen-himbeer-pfirsich,berentzen-maracuja,berentzen-waldmeister,kleiner-feigling,ficken-likoer,berliner-luft,captain-morgan,jack-honey,southern-comfort,batida,kahlua,cointreau,passoa,ramazzotti,fernet,kuemmerling,underberg,lillet;0;kh
 likoer-sahne;0;20;0.1;50;20;2;0.1;0.2;2;100;0.1;0.3;0;0;0.06;0;2;0.1
 eierlikoer;0;22;0.05;60;30;5;1.3;0.6;10;150;1.2;1.5;0;0.03;0.15;0.05;30;0.4
 bacardi-cola,bacardi-razz-sprite,bacardi-razz-cola,bacardi-fanta,wodka-lemon,wodka-sprite,wodka-cola,wodka-maracuja,whisky-cola,gin-tonic,gin-lemon,korn-cola,jaeger-cola,malibu-maracuja,ouzo-cola,moscow-mule,dark-stormy,lillet-wild-berry;0;kh;0;5
